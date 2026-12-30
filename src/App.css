@@ -1813,3 +1813,44 @@ button {
     margin: 0;
   }
 }
+.read-current-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid #2b3435;
+  background: #141a1c;
+  border-radius: 6px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.read-current-bar > div:first-child {
+  display: grid;
+  gap: 5px;
+  flex: 1;
+}
+.read-current-bar > div:first-child > b {
+  font-size: 10px;
+  color: #c8d3cd;
+}
+.read-current-bar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #87938f;
+  font: 7px "DM Mono";
+  letter-spacing: 0.6px;
+}
+.read-current-bar input {
+  width: 70px;
+  background: #101617;
+  border: 1px solid #394443;
+  border-radius: 4px;
+  color: #d7e2dc;
+  padding: 5px 7px;
+  font: 10px "DM Mono";
+}
+.read-current-bar .btn:disabled,
+.modal-actions .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

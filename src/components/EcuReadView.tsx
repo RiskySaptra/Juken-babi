@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { EcuMapRead, MapField } from "../types";
 
 const mapLabels: Record<MapField, string> = {
@@ -13,6 +13,7 @@ type Props = { data: EcuMapRead; initialField: MapField };
 
 export function EcuReadView({ data, initialField }: Props) {
   const [field, setField] = useState<MapField>(initialField);
+  useEffect(() => setField(initialField), [initialField]);
   const [drafts, setDrafts] = useState<Record<MapField, number[]>>(() => ({
     fuel_correction: [...data.fuel_correction],
     fuel_base: [...data.fuel_base],

@@ -22,6 +22,14 @@ type Props = {
 
 export function ConnectionDialog(props: Props) {
   if (!props.open) return null;
+  const canOpen =
+    props.transport === "serial"
+      ? props.desktop && props.port.length > 0
+      : props.desktop &&
+        props.host.trim().length > 0 &&
+        Number.isInteger(Number(props.tcpPort)) &&
+        Number(props.tcpPort) >= 1 &&
+        Number(props.tcpPort) <= 65535;
   return (
     <div
       className="modal-backdrop"
@@ -148,7 +156,11 @@ export function ConnectionDialog(props: Props) {
           <button className="btn subtle" onClick={props.onClose}>
             Cancel
           </button>
-          <button className="btn primary" onClick={props.onConnect}>
+          <button
+            className="btn primary"
+            disabled={!canOpen}
+            onClick={props.onConnect}
+          >
             Open link
           </button>
         </div>

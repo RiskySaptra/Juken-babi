@@ -32,4 +32,6 @@ This read path is based on the provided legacy source but still needs a real Blu
 - `src/components/EcuReadView.tsx`: CRC status, raw tables, local draft editing, and export.
 - `src/components/ConnectionDialog.tsx`: serial/Bluetooth and TCP setup.
 - `src/components/WorkspaceSection.tsx`: overview, calibration, logger, and settings screens.
+- `src/data/demoMap.ts` and `src/types.ts`: preview table data and shared UI types.
+- `src/App.css`: shared layout and component styles.
 - `src-tauri/src/lib.rs`: serial/TCP transport and read-only protocol code.

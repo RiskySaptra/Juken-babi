@@ -57,7 +57,8 @@ function App() {
       try {
         const found = await invoke<PortInfo[]>("list_serial_ports");
         setPorts(found);
-        if (found.length && !selectedPort) setSelectedPort(found[0].name);
+        if (selectedPort && !found.some((item) => item.name === selectedPort))
+          setSelectedPort("");
       } catch (error) {
         setConnectError(String(error));
       }
@@ -71,6 +72,15 @@ function App() {
         throw new Error(
           "Hardware links are available in the Tauri desktop app. The browser preview stays in demo mode.",
         );
+      if (transport === "serial" && !selectedPort)
+        throw new Error("Select the Bluetooth or USB serial COM port first.");
+      if (
+        transport === "tcp" &&
+        (!Number.isInteger(Number(tcpPort)) ||
+          Number(tcpPort) < 1 ||
+          Number(tcpPort) > 65535)
+      )
+        throw new Error("TCP port must be a whole number from 1 to 65535.");
       const message =
         transport === "serial"
           ? await invoke<string>("connect_serial", {
