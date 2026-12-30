@@ -1,0 +1,34 @@
+export type NavItem =
+  | "Overview"
+  | "Fuel map"
+  | "Ignition map"
+  | "Injector map"
+  | "Calibration"
+  | "Data logger"
+  | "Settings";
+export type MapField =
+  | "fuel_correction"
+  | "fuel_base"
+  | "injection_timing"
+  | "ignition_timing"
+  | "fuel_correction_tb";
+
+export type PortInfo = { name: string; description?: string };
+
+export type EcuMapRead = {
+  core: number;
+  rows: number;
+  columns: number;
+  fuel_base: number[];
+  injection_timing: number[];
+  ignition_timing: number[];
+  fuel_correction: number[];
+  fuel_correction_tb: number[];
+  fuel_start: number[];
+  warmup_fuel: number[];
+  warmup_spark: number[];
+  warmup_axis: number[];
+  current_calibration_crc: number;
+  map_crc: number;
+  crc_valid: boolean;
+};

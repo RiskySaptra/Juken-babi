@@ -1,7 +1,35 @@
-# Tauri + React + Typescript
+# Juken ECU Studio prototype
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+Windows-first Tauri 2 + Rust + React prototype. The UI has Overview, Fuel map, Ignition map, Injector map, Calibration, Data logger, and Settings workspaces. Sample tables and telemetry are illustrative. Sample maps and verified ECU reads can be edited as local drafts and exported as JSON; these are not legacy Juken map files.
 
-## Recommended IDE Setup
+## Run
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+```powershell
+npm install
+npm run tauri dev
+```
+
+`npm run dev` runs the browser preview; hardware access is only available inside the Tauri desktop app. Rust and the Windows build prerequisites for Tauri must be installed to build or run the desktop application.
+
+## Physical connections
+
+- **USB serial:** install the adapter's Windows driver, connect the cable, then select its COM port in Connect ECU. The legacy app uses 57600 baud, 8 data bits, no parity, 1 stop bit as its normal default. Logger workflows also switch to 460800 baud in the legacy source. Confirm the adapter and ECU firmware settings before using either value.
+- **Bluetooth:** pair the ECU's Bluetooth serial adapter using Windows Settings first. In Device Manager, check Ports (COM & LPT) for its outgoing COM port. Select that port in the Serial / Bluetooth tab. This prototype supports Bluetooth adapters exposed as a classic RFCOMM serial COM port; Bluetooth LE GATT is not implemented. The app does not discover or pair Bluetooth devices itself; it opens the Windows serial COM endpoint.
+- **ECU Wi-Fi:** join the ECU adapter's Wi-Fi network in Windows, then use Wi-Fi / TCP. The legacy app contains a default of `192.168.2.6:80`; verify this for the ECU adapter in use.
+
+Opening a serial or TCP transport verifies only that Windows can open the link. The read-only map slice below then sends the legacy map/calibration requests. ECU writes remain unimplemented.
+
+## Read-only map slice
+
+From a map workspace, choose the map ID and use **Read ECU map + calibration**. The backend serializes the legacy `REQ_PARAM` (current and factory calibration), `REQ_MAP`, and CRC requests. It checks binary block lengths, decodes packed little-endian arrays, and compares the ECU's calibration/map CRCs. Results include base fuel, fuel correction, injection timing, ignition timing, correction TB, and the 16-point start-fuel/warm-up arrays. Axis labels and engineering-unit scaling remain model-specific and are shown as raw indexes/values. A CRC mismatch marks the read unverified and disables local edits. No ECU write commands are implemented.
+
+This read path is based on the provided legacy source but still needs a real Bluetooth/ECU comparison before it can be treated as verified for a particular firmware. The default map ID is 1, matching the legacy older-firmware call site; choose the ID used in the legacy app for your ECU.
+
+## Source layout
+
+- `src/App.tsx`: app state, navigation, and Tauri command calls.
+- `src/components/MapWorkspace.tsx`: shared fuel, ignition, and injector map editor.
+- `src/components/EcuReadView.tsx`: CRC status, raw tables, local draft editing, and export.
+- `src/components/ConnectionDialog.tsx`: serial/Bluetooth and TCP setup.
+- `src/components/WorkspaceSection.tsx`: overview, calibration, logger, and settings screens.
+- `src-tauri/src/lib.rs`: serial/TCP transport and read-only protocol code.

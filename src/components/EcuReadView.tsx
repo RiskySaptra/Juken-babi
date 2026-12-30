@@ -1,0 +1,282 @@
+import { useRef, useState } from "react";
+import type { EcuMapRead, MapField } from "../types";
+
+const mapLabels: Record<MapField, string> = {
+  fuel_correction: "Fuel correction",
+  fuel_base: "Base fuel",
+  ignition_timing: "Ignition timing",
+  injection_timing: "Injector timing",
+  fuel_correction_tb: "Correction TB",
+};
+
+type Props = { data: EcuMapRead; initialField: MapField };
+
+export function EcuReadView({ data, initialField }: Props) {
+  const [field, setField] = useState<MapField>(initialField);
+  const [drafts, setDrafts] = useState<Record<MapField, number[]>>(() => ({
+    fuel_correction: [...data.fuel_correction],
+    fuel_base: [...data.fuel_base],
+    ignition_timing: [...data.ignition_timing],
+    injection_timing: [...data.injection_timing],
+    fuel_correction_tb: [...data.fuel_correction_tb],
+  }));
+  const [selected, setSelected] = useState<[number, number]>([10, 30]);
+  const [edited, setEdited] = useState(false);
+  const cellInputs = useRef<Array<Array<HTMLInputElement | null>>>([]);
+  const values = drafts[field];
+  const selectedValue = values[selected[0] * data.columns + selected[1]] ?? 0;
+  const bounds =
+    field === "fuel_correction" || field === "fuel_correction_tb"
+      ? [-128, 127]
+      : field === "fuel_base"
+        ? [-32768, 32767]
+        : [0, 65535];
+  const updateCell = (row: number, column: number, value: number) => {
+    if (!data.crc_valid) return;
+    const bounded = Math.max(
+      bounds[0],
+      Math.min(bounds[1], Number.isFinite(value) ? Math.trunc(value) : 0),
+    );
+    const next = [...values];
+    next[row * data.columns + column] = bounded;
+    setDrafts((current) => ({ ...current, [field]: next }));
+    setSelected([row, column]);
+    setEdited(true);
+  };
+  const exportDraft = () => {
+    const payload = {
+      format: "juken-ecu-studio-local-draft",
+      sourceMapId: data.core,
+      sourceCrcVerified: data.crc_valid,
+      mapField: field,
+      rows: data.rows,
+      columns: data.columns,
+      rawValues: values,
+      writesToEcu: false,
+    };
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(payload, null, 2)], {
+        type: "application/json",
+      }),
+    );
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `juken-map-${data.core}-${field}-draft.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+  return (
+    <section className="panel ecu-result-panel">
+      <div className="panel-heading">
+        <div>
+          <div className="eyebrow">READ FROM ECU · MAP ID {data.core}</div>
+          <h2>ECU map and calibration</h2>
+        </div>
+        <span className={`crc-badge ${data.crc_valid ? "valid" : "invalid"}`}>
+          {data.crc_valid ? "SOURCE CRC VERIFIED" : "SOURCE CRC MISMATCH"}
+        </span>
+      </div>
+      <p className="feature-description">
+        Raw values, arranged as 21 rows × 61 columns. Click a cell to make a
+        local draft edit. Axis labels and engineering units need validation for
+        this ECU model.
+      </p>
+      <div className="draft-toolbar">
+        <span className={edited ? "draft-changed" : "draft-clean"}>
+          {edited ? "LOCAL DRAFT HAS CHANGES" : "READ-ONLY ECU SNAPSHOT"}
+        </span>
+        <button
+          className="btn subtle"
+          onClick={() => {
+            setDrafts({
+              fuel_correction: [...data.fuel_correction],
+              fuel_base: [...data.fuel_base],
+              ignition_timing: [...data.ignition_timing],
+              injection_timing: [...data.injection_timing],
+              fuel_correction_tb: [...data.fuel_correction_tb],
+            });
+            setEdited(false);
+          }}
+        >
+          Reset local edits
+        </button>
+        <button className="btn subtle" onClick={exportDraft}>
+          Export JSON
+        </button>
+      </div>
+      <div className="read-field-tabs" role="tablist" aria-label="ECU map data">
+        {(Object.keys(mapLabels) as MapField[]).map((key) => (
+          <button
+            role="tab"
+            aria-selected={field === key}
+            className={field === key ? "chosen" : ""}
+            key={key}
+            onClick={() => setField(key)}
+          >
+            {mapLabels[key]}
+          </button>
+        ))}
+      </div>
+      <div className="read-map-scroll">
+        <table className="read-map-table">
+          <thead>
+            <tr>
+              <th>ROW / COL</th>
+              {Array.from({ length: data.columns }, (_, index) => (
+                <th key={index}>{index}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: data.rows }, (_, row) => (
+              <tr key={row}>
+                <th>{row}</th>
+                {Array.from({ length: data.columns }, (_, column) => (
+                  <td
+                    key={column}
+                    className={
+                      selected[0] === row && selected[1] === column
+                        ? "selected"
+                        : ""
+                    }
+                  >
+                    <input
+                      ref={(element) => {
+                        if (!cellInputs.current[row])
+                          cellInputs.current[row] = [];
+                        cellInputs.current[row][column] = element;
+                      }}
+                      aria-label={`${mapLabels[field]}, row ${row + 1}, column ${column + 1}`}
+                      type="number"
+                      step="1"
+                      min={bounds[0]}
+                      max={bounds[1]}
+                      readOnly={!data.crc_valid}
+                      value={values[row * data.columns + column] ?? 0}
+                      onFocus={() => setSelected([row, column])}
+                      onChange={(event) =>
+                        updateCell(row, column, Number(event.target.value))
+                      }
+                      onKeyDown={(event) => {
+                        if (!event.key.startsWith("Arrow")) return;
+                        event.preventDefault();
+                        const nextRow = Math.max(
+                          0,
+                          Math.min(
+                            data.rows - 1,
+                            row +
+                              (event.key === "ArrowDown"
+                                ? 1
+                                : event.key === "ArrowUp"
+                                  ? -1
+                                  : 0),
+                          ),
+                        );
+                        const nextColumn = Math.max(
+                          0,
+                          Math.min(
+                            data.columns - 1,
+                            column +
+                              (event.key === "ArrowRight"
+                                ? 1
+                                : event.key === "ArrowLeft"
+                                  ? -1
+                                  : 0),
+                          ),
+                        );
+                        setSelected([nextRow, nextColumn]);
+                        cellInputs.current[nextRow]?.[nextColumn]?.focus();
+                      }}
+                    />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="read-selected-row">
+        <div>
+          <div className="eyebrow">SELECTED CELL · RAW</div>
+          <b>
+            Row {selected[0]} / Column {selected[1]}
+          </b>
+        </div>
+        <div className="stepper">
+          <button
+            aria-label="Decrease local raw value"
+            disabled={!data.crc_valid}
+            onClick={() =>
+              updateCell(selected[0], selected[1], selectedValue - 1)
+            }
+          >
+            −
+          </button>
+          <b>{selectedValue}</b>
+          <button
+            aria-label="Increase local raw value"
+            disabled={!data.crc_valid}
+            onClick={() =>
+              updateCell(selected[0], selected[1], selectedValue + 1)
+            }
+          >
+            +
+          </button>
+        </div>
+        <span>
+          {data.crc_valid
+            ? "Local draft only; no ECU write is sent."
+            : "CRC must pass before local edits are enabled."}
+        </span>
+      </div>
+      <div className="warmup-read-grid">
+        <CalibrationValues label="START FUEL · RAW" values={data.fuel_start} />
+        <CalibrationValues
+          label="WARM-UP AXIS · RAW"
+          values={data.warmup_axis}
+        />
+        <CalibrationValues
+          label="FUEL WARM-UP · RAW"
+          values={data.warmup_fuel}
+        />
+        <CalibrationValues
+          label="SPARK WARM-UP · RAW"
+          values={data.warmup_spark}
+        />
+      </div>
+      <div className="crc-values">
+        CAL CRC{" "}
+        <b>
+          {data.current_calibration_crc
+            .toString(16)
+            .toUpperCase()
+            .padStart(8, "0")}
+        </b>
+        <span /> MAP CRC{" "}
+        <b>{data.map_crc.toString(16).toUpperCase().padStart(8, "0")}</b>
+      </div>
+    </section>
+  );
+}
+
+function CalibrationValues({
+  label,
+  values,
+}: {
+  label: string;
+  values: number[];
+}) {
+  return (
+    <div>
+      <div className="eyebrow">{label}</div>
+      <div className="warmup-values">
+        {values.map((value, index) => (
+          <span key={index}>
+            <small>{index + 1}</small>
+            {value}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
