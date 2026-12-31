@@ -34,16 +34,23 @@ export type EcuMapRead = {
   warmup_fuel: number[];
   warmup_spark: number[];
   warmup_axis: number[];
+  rpm_limit: number;
   current_calibration_crc: number;
   map_crc: number;
   crc_valid: boolean;
 };
 
 export type EcuTelemetry = {
+  core: number;
   rpm: number;
   throttle: number;
   temperature: number;
   voltage: number;
+  afrRaw: number;
+  mapPressureScaled: number;
+  intakeAirTemperature: number;
+  fuelPumpCurrentA: number;
+  injectorCurrentA: number;
 };
 
 export type EcuMapWrite = Pick<
@@ -55,5 +62,13 @@ export type EcuMapWriteResult = {
   core: number;
   calibrationCrc: number;
   mapCrc: number;
+  verified: boolean;
+};
+
+export type EcuRpmLimitWriteResult = {
+  core: number;
+  calibrationCrc: number;
+  mapCrc: number;
+  rpmLimit: number;
   verified: boolean;
 };

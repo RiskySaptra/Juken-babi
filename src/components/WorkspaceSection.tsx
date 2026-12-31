@@ -24,12 +24,16 @@ type Props = {
   connected: boolean;
   dummyConnected: boolean;
   telemetry: EcuTelemetry;
+  telemetryActive: boolean;
+  telemetryError: string;
   onSaveSimulatedCalibration: (updates: Partial<EcuMapRead>) => void;
   data: EcuMapRead | null;
   readError: string;
   reading: boolean;
+  writing: boolean;
   onConnect: () => void;
   onRead: () => void;
+  onWriteRpmLimit: (rpmLimit: number) => Promise<void>;
   onLog: (message: string) => void;
   onNavigate: (item: NavItem) => void;
 };
@@ -39,26 +43,32 @@ export function WorkspaceSection({
   connected,
   dummyConnected,
   telemetry,
+  telemetryActive,
+  telemetryError,
   onSaveSimulatedCalibration,
   data,
   readError,
   reading,
+  writing,
   onConnect,
   onRead,
+  onWriteRpmLimit,
   onLog,
   onNavigate,
 }: Props) {
   const [calibrationDraft, setCalibrationDraft] = useState<Partial<EcuMapRead>>({});
   useEffect(() => setCalibrationDraft({}), [data]);
   const [toggles, setToggles] = useState<Record<string, boolean>>({
-    "Rev limiter": true,
     "Cooling fan": true,
     "Traction control": false,
     "Auto protect": true,
   });
   useEffect(() => {
-    if (!dummyConnected) setToggles({ "Rev limiter": true, "Cooling fan": true, "Traction control": false, "Auto protect": true });
+    if (!dummyConnected) setToggles({ "Cooling fan": true, "Traction control": false, "Auto protect": true });
   }, [dummyConnected]);
+  const telemetryChange = telemetryActive
+    ? dummyConnected ? "SIMULATED" : "LIVE ECU"
+    : connected ? "WAITING FOR ECU" : "CONNECT TO VIEW";
 
   if (section === "Overview")
     return (
@@ -66,33 +76,39 @@ export function WorkspaceSection({
         <section className={ui("metric-grid")} aria-label="Engine telemetry">
           <MetricCard
             label="Engine speed"
-            value={dummyConnected ? Math.round(telemetry.rpm).toLocaleString() : "N/A"}
+            value={telemetryActive ? Math.round(telemetry.rpm).toLocaleString() : "N/A"}
             unit="RPM"
-            change={dummyConnected ? "SIMULATED / LIVE" : connected ? "TELEMETRY UNAVAILABLE" : "CONNECT TO VIEW"}
+            change={telemetryChange}
             icon={Gauge}
           />
           <MetricCard
             label="Throttle position"
-            value={dummyConnected ? telemetry.throttle.toFixed(1) : "N/A"}
+            value={telemetryActive ? telemetry.throttle.toFixed(1) : "N/A"}
             unit="%"
-            change={dummyConnected ? "SIMULATED / LIVE" : connected ? "TELEMETRY UNAVAILABLE" : "CONNECT TO VIEW"}
+            change={telemetryChange}
             icon={Activity}
           />
           <MetricCard
             label="Engine temperature"
-            value={dummyConnected ? telemetry.temperature.toFixed(1) : "N/A"}
+            value={telemetryActive ? telemetry.temperature.toFixed(1) : "N/A"}
             unit="°C"
-            change={dummyConnected ? "SIMULATED / LIVE" : connected ? "TELEMETRY UNAVAILABLE" : "CONNECT TO VIEW"}
+            change={telemetryChange}
             icon={Thermometer}
           />
           <MetricCard
             label="Battery voltage"
-            value={dummyConnected ? telemetry.voltage.toFixed(2) : "N/A"}
+            value={telemetryActive ? telemetry.voltage.toFixed(2) : "N/A"}
             unit="V"
-            change={dummyConnected ? "SIMULATED / LIVE" : connected ? "TELEMETRY UNAVAILABLE" : "CONNECT TO VIEW"}
+            change={telemetryChange}
             icon={BatteryCharging}
           />
+          <MetricCard label="MAP pressure" value={telemetryActive ? telemetry.mapPressureScaled.toFixed(1) : "N/A"} unit="legacy / 10" change={telemetryChange} icon={Activity} />
+          <MetricCard label="Intake air temperature" value={telemetryActive ? telemetry.intakeAirTemperature.toFixed(1) : "N/A"} unit="Â°C" change={telemetryChange} icon={Thermometer} />
+          <MetricCard label="AFR raw" value={telemetryActive ? telemetry.afrRaw.toFixed(0) : "N/A"} unit="raw" change={telemetryChange} icon={Activity} />
+          <MetricCard label="Fuel pump current" value={telemetryActive ? telemetry.fuelPumpCurrentA.toFixed(3) : "N/A"} unit="A" change={telemetryChange} icon={Fuel} />
+          <MetricCard label="Injector current" value={telemetryActive ? telemetry.injectorCurrentA.toFixed(3) : "N/A"} unit="A" change={telemetryChange} icon={Activity} />
         </section>
+        {telemetryError && <div className={ui("connect-error")} role="status">Live telemetry: {telemetryError}</div>}
         <div className={ui("overview-grid")}>
           <Card className={ui("panel overview-panel")}>
             <div className={ui("panel-heading")}>
@@ -253,9 +269,7 @@ export function WorkspaceSection({
             <div className={ui("setting-copy")}>
               <b className={ui("setting-title")}>{name}</b>
               <small className={ui("setting-detail")}>
-                {name === "Rev limiter"
-                  ? "Engine speed protection preview"
-                  : name === "Cooling fan"
+                {name === "Cooling fan"
                     ? "Temperature based fan control preview"
                     : name === "Traction control"
                       ? "Traction support preview"
@@ -279,7 +293,6 @@ export function WorkspaceSection({
         <div className={ui("settings-actions")}>
           <span>{dummyConnected ? "Changes stay in this simulated ECU session." : "Changes stay in this preview."}</span>
           <Button variant="outline" size="sm" onClick={() => setToggles({
-            "Rev limiter": true,
             "Cooling fan": true,
             "Traction control": false,
             "Auto protect": true,
@@ -288,6 +301,14 @@ export function WorkspaceSection({
           </Button>
         </div>
       </Card>
+
+      <RpmLimitPanel
+        connected={connected}
+        data={data}
+        writing={writing}
+        onRead={onRead}
+        onWrite={onWriteRpmLimit}
+      />
 
       <div className={ui("settings-side")}>
         <Card className={ui("panel settings-panel")}>
@@ -316,6 +337,97 @@ export function WorkspaceSection({
         </Card>
       </div>
     </div>
+  );
+}
+
+function RpmLimitPanel({
+  connected,
+  data,
+  writing,
+  onRead,
+  onWrite,
+}: {
+  connected: boolean;
+  data: EcuMapRead | null;
+  writing: boolean;
+  onRead: () => void;
+  onWrite: (rpmLimit: number) => Promise<void>;
+}) {
+  const [value, setValue] = useState(data ? String(data.rpm_limit) : "");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    setValue(data ? String(data.rpm_limit) : "");
+    setError("");
+  }, [data?.core, data?.rpm_limit]);
+
+  const save = async () => {
+    const rpmLimit = Number(value);
+    if (!Number.isInteger(rpmLimit) || rpmLimit < 1000 || rpmLimit > 16000) {
+      setError("Enter a whole number from 1,000 to 16,000 RPM.");
+      return;
+    }
+    if (!data?.crc_valid) {
+      setError("Read a CRC-verified ECU map before changing the RPM limit.");
+      return;
+    }
+    if (!window.confirm(`Write the ${rpmLimit} RPM limit to ECU map ${data.core}? The calibration block will be replaced and CRC checked.`)) return;
+    setSaving(true);
+    setError("");
+    try {
+      await onWrite(rpmLimit);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card className={ui("panel settings-panel")}>
+      <div className={ui("panel-heading")}>
+        <div>
+          <div className={ui("eyebrow")}>ECU CALIBRATION</div>
+          <h2 className={ui("panel-title")}>RPM limit</h2>
+        </div>
+        <Badge variant={data?.crc_valid ? "success" : "secondary"}>
+          {data?.crc_valid ? `MAP ${data.core} · CRC VERIFIED` : "READ REQUIRED"}
+        </Badge>
+      </div>
+      <p className={ui("feature-description")}>
+        Writes the legacy calibration RPM limit and verifies the ECU calibration and map CRCs.
+      </p>
+      <div className={ui("tps-calibration-fields")}>
+        <label className={ui("tps-calibration-field")}>
+          RPM limit
+          <input
+            type="number"
+            min="1000"
+            max="16000"
+            step="1"
+            value={value}
+            disabled={!data || writing || saving}
+            onChange={(event) => setValue(event.target.value)}
+          />
+        </label>
+        <div className={ui("tps-calibration-field")}>
+          Verified current value
+          <b>{data?.crc_valid ? `${data.rpm_limit.toLocaleString()} RPM` : "No verified read"}</b>
+        </div>
+      </div>
+      {error && <div className={ui("connect-error")} role="alert">{error}</div>}
+      <div className={ui("settings-actions")}>
+        <span>{data?.crc_valid ? "Requires a fresh verified read after reconnecting." : "Connect and read the ECU before writing."}</span>
+        {!data && connected && <Button variant="secondary" size="sm" disabled={writing} onClick={onRead}>Read ECU calibration</Button>}
+        <Button
+          size="sm"
+          disabled={!connected || !data?.crc_valid || writing || saving || value === String(data?.rpm_limit ?? "")}
+          onClick={() => void save()}
+        >
+          {writing || saving ? "Writing and verifying…" : "Write RPM limit"}
+        </Button>
+      </div>
+    </Card>
   );
 }
 

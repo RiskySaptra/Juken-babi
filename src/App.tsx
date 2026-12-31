@@ -21,6 +21,7 @@ import type {
   EcuMapRead,
   EcuMapWrite,
   EcuMapWriteResult,
+  EcuRpmLimitWriteResult,
   EcuTelemetry,
   MapField,
   NavItem,
@@ -48,7 +49,20 @@ function App() {
   const [section, setSection] = useState<NavItem>("ECU maps");
   const [connected, setConnected] = useState(false);
   const [dummyConnected, setDummyConnected] = useState(false);
-  const [telemetry, setTelemetry] = useState<EcuTelemetry>({ rpm: 2840, throttle: 32.4, temperature: 78, voltage: 13.8 });
+  const [telemetry, setTelemetry] = useState<EcuTelemetry>({
+    core: 1,
+    rpm: 2840,
+    throttle: 32.4,
+    temperature: 78,
+    voltage: 13.8,
+    afrRaw: 0,
+    mapPressureScaled: 52,
+    intakeAirTemperature: 0,
+    fuelPumpCurrentA: 0,
+    injectorCurrentA: 0,
+  });
+  const [telemetryActive, setTelemetryActive] = useState(false);
+  const [telemetryError, setTelemetryError] = useState("");
   const [showConnect, setShowConnect] = useState(false);
   const [transport, setTransport] = useState<"serial" | "bluetooth" | "tcp">(
     "bluetooth",
@@ -76,13 +90,23 @@ function App() {
   ]);
 
   useEffect(() => {
-    if (!dummyConnected) return;
+    if (!dummyConnected) {
+      setTelemetryActive(false);
+      return;
+    }
+    setTelemetryActive(true);
     const timer = window.setInterval(() => {
       setTelemetry((current) => ({
+        ...current,
         rpm: Math.max(850, Math.min(5200, current.rpm + Math.round((Math.random() - 0.5) * 360))),
         throttle: Math.max(0, Math.min(72, current.throttle + (Math.random() - 0.5) * 4.8)),
         temperature: Math.max(72, Math.min(96, current.temperature + (Math.random() - 0.48) * 0.5)),
+        mapPressureScaled: Math.max(25, Math.min(105, current.mapPressureScaled + (Math.random() - 0.5) * 1.5)),
+        intakeAirTemperature: Math.max(22, Math.min(55, current.intakeAirTemperature + (Math.random() - 0.5) * 0.2)),
         voltage: Math.max(13.1, Math.min(14.4, current.voltage + (Math.random() - 0.5) * 0.08)),
+        afrRaw: Math.max(100, Math.min(180, current.afrRaw + (Math.random() - 0.5) * 1.2)),
+        fuelPumpCurrentA: Math.max(0.5, Math.min(2.5, current.fuelPumpCurrentA + (Math.random() - 0.5) * 0.04)),
+        injectorCurrentA: Math.max(0.3, Math.min(3.0, current.injectorCurrentA + (Math.random() - 0.5) * 0.05)),
       }));
     }, 1200);
     return () => window.clearInterval(timer);
@@ -95,6 +119,40 @@ function App() {
         ...items,
       ].slice(0, 8),
     );
+
+  useEffect(() => {
+    if (!connected || dummyConnected || !isTauri()) {
+      if (!dummyConnected) setTelemetryActive(false);
+      return;
+    }
+    let active = true;
+    let inFlight = false;
+    setTelemetryActive(false);
+    setTelemetryError("");
+    const poll = async () => {
+      if (!active || inFlight) return;
+      inFlight = true;
+      try {
+        const sample = await invoke<EcuTelemetry>("read_live_telemetry");
+        if (!active) return;
+        setTelemetry(sample);
+        setTelemetryActive(true);
+        setTelemetryError("");
+      } catch (error) {
+        if (!active) return;
+        setTelemetryActive(false);
+        setTelemetryError(String(error));
+      } finally {
+        inFlight = false;
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 2500);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [connected, dummyConnected]);
 
   const openConnect = async () => {
     setConnectError("");
@@ -212,8 +270,8 @@ function App() {
       return;
     }
     const id = Number(mapId);
-    if (!Number.isInteger(id) || id < 0 || id > 255) {
-      setReadError("Map ID must be a whole number from 0 to 255.");
+    if (!Number.isInteger(id) || id < 1 || id > 2) {
+      setReadError("Map ID must be 1 or 2, matching the legacy Juken app.");
       return;
     }
     setIsReading(true);
@@ -240,6 +298,7 @@ function App() {
             warmup_fuel: demo.slice(0, 8),
             warmup_spark: demo.slice(0, 8).map((value) => Math.min(60, value + 8)),
             warmup_axis: [0, 10, 20, 30, 40, 50, 60, 70],
+            rpm_limit: 12000,
             current_calibration_crc: 0xd00d,
             map_crc: 0xec01,
             crc_valid: true,
@@ -295,6 +354,45 @@ function App() {
     }
   };
 
+  const writeEcuRpmLimit = async (rpmLimit: number) => {
+    if (!connected || (!isTauri() && !dummyConnected)) throw new Error("Connect to the ECU before writing.");
+    if (!ecuData?.crc_valid) throw new Error("Read and verify the ECU calibration before changing its RPM limit.");
+    if (!Number.isInteger(rpmLimit) || rpmLimit < 1000 || rpmLimit > 16000)
+      throw new Error("RPM limit must be a whole number from 1,000 to 16,000 RPM.");
+    if (isReading || isWriting) throw new Error("Wait for the current ECU operation to finish.");
+
+    setIsWriting(true);
+    setReadError("");
+    addLog(`Writing ECU RPM limit ${rpmLimit} RPM for map ${ecuData.core}.`);
+    try {
+      const result = dummyConnected
+        ? { core: ecuData.core, calibrationCrc: (ecuData.current_calibration_crc + 1) & 0xffff, mapCrc: ecuData.map_crc, rpmLimit, verified: true }
+        : await invoke<EcuRpmLimitWriteResult>("write_ecu_rpm_limit", {
+            draft: {
+              core: ecuData.core,
+              sourceCalibrationCrc: ecuData.current_calibration_crc,
+              rpm_limit: rpmLimit,
+            },
+          });
+      if (!result.verified || result.core !== ecuData.core || result.rpmLimit !== rpmLimit)
+        throw new Error("The ECU did not confirm the RPM limit and calibration CRC.");
+      setEcuData((current) => current && ({
+        ...current,
+        rpm_limit: result.rpmLimit,
+        current_calibration_crc: result.calibrationCrc,
+        map_crc: result.mapCrc,
+      }));
+      addLog(`ECU RPM limit set to ${rpmLimit} RPM and calibration CRC verified.`);
+    } catch (error) {
+      const message = String(error);
+      setReadError(message);
+      addLog(`RPM limit write failed or could not be verified: ${message}`);
+      throw new Error(message);
+    } finally {
+      setIsWriting(false);
+    }
+  };
+
   const saveSimulatedCalibration = (updates: Partial<EcuMapRead>) => {
     if (!dummyConnected) return;
     setEcuData((current) => current && ({
@@ -310,7 +408,7 @@ function App() {
   const field = mapFields[section];
   const pageDescription: Record<NavItem, string> = {
     Overview: "Connection status and quick access to your ECU tables.",
-    "ECU maps": "Read and edit base fuel, fuel correction, injector timing, and ignition timing together.",
+    "ECU maps": "Read and edit all five packed ECU map tables.",
     Calibration: "Review ECU start and warm-up arrays, and set up a local TPS position preview.",
     "Fuel calculator": "Estimate injector duty cycle and instantaneous fuel rate.",
     "Data logger": "Import and review local engine speed and throttle logs.",
@@ -419,7 +517,7 @@ function App() {
               <b className={ui("notice-title")}>CRC-verified map write path</b>
               <span className={ui("notice-copy")}>
                 ECU map writes require a verified read and CRC confirmation.
-                Calibration and settings writes remain unavailable.
+                Calibration controls require a verified read; hardware settings are not all implemented yet.
               </span>
             </div>
           </div>}
@@ -429,6 +527,7 @@ function App() {
               connected={connected}
               dummyConnected={dummyConnected}
               telemetry={telemetry}
+              telemetryActive={telemetryActive}
               reading={isReading}
               writing={isWriting}
               mapId={mapId}
@@ -453,12 +552,16 @@ function App() {
               connected={connected}
               dummyConnected={dummyConnected}
               telemetry={telemetry}
+              telemetryActive={telemetryActive}
+              telemetryError={telemetryError}
               onSaveSimulatedCalibration={saveSimulatedCalibration}
               data={ecuData}
               readError={readError}
               reading={isReading}
+              writing={isWriting}
               onConnect={openConnect}
               onRead={readEcu}
+              onWriteRpmLimit={writeEcuRpmLimit}
               onLog={addLog}
               onNavigate={setSection}
             />

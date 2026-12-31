@@ -1,6 +1,6 @@
 # Juken ECU Studio
 
-Windows-first Tauri 2 + Rust + React application for Juken ECU map inspection and local tuning workflows. The desktop app has Overview, ECU maps, Calibration, Fuel calculator, Data logger, and Settings workspaces. Sample tables and telemetry are illustrative. CRC-verified map writes are available after a successful ECU read; calibration and settings writes remain unavailable.
+Windows-first Tauri 2 + Rust + React application for Juken ECU map inspection and local tuning workflows. The desktop app has Overview, ECU maps, Calibration, Fuel calculator, Data logger, and Settings workspaces. Sample tables and telemetry are illustrative. CRC-verified map writes and a CRC-verified RPM limit setting write are available after a successful ECU read; other calibration and settings writes remain unavailable.
 
 ## Run
 
@@ -21,11 +21,17 @@ To try the packaged app, run `Juken ECU Studio_0.2.0_x64-setup.exe` from the `ns
 
 Opening a serial or TCP transport verifies only that Windows can open the link. The map read/write workflow then uses the legacy protocol described below.
 
+## Live telemetry
+
+While a hardware transport is open, the app requests the legacy status command `4605` and parses `A603` packets. It displays TPS, RPM, battery voltage, engine temperature, AFR raw value, MAP scaled by 10, intake air temperature scaled by 10, and pump/injector current scaled by 1000. The legacy source does not document a physical unit for MAP or AFR in this packet, so those values are labeled as scaled/raw. Live telemetry has not yet been compared with a physical ECU.
+
 ## Map read and write
 
 From a map workspace, choose the map ID and use **Read ECU map + calibration**. The backend serializes the legacy `REQ_PARAM` (current and factory calibration), `REQ_MAP`, and CRC requests. It checks binary block lengths, decodes packed little-endian arrays, and compares the ECU's calibration/map CRCs. Results include base fuel, fuel correction, injection timing, ignition timing, correction TB, and the 16-point start-fuel/warm-up arrays. Axis labels and engineering-unit scaling remain model-specific and are shown as raw indexes/values. A CRC mismatch marks the read unverified and disables editing and writing.
 
-After editing a CRC-verified read, **Write map to ECU** sends the packed five-table `#B2#` map frame used by the legacy MapOnly flow, requests CRC, and reports success only when the ECU returns the expected calibration and newly calculated map CRCs. The app invalidates its write authorization when a transfer starts or verification fails; read the map again before another attempt. The action requires a confirmation and is map-only. Calibration/settings writes are not implemented. This write path has not yet been verified on physical ECU hardware; use a recoverable setup and compare with the legacy app before relying on it.
+After editing a CRC-verified read, **Write map to ECU** sends the packed five-table `#B2#` map frame used by the legacy MapOnly flow, requests CRC, and reports success only when the ECU returns the expected calibration and newly calculated map CRCs. The app invalidates its write authorization when a transfer starts or verification fails; read the map again before another attempt. The action requires a confirmation and is map-only.
+
+The Settings workspace can write the legacy `cal_t.Ecu.RpmLimit` field from a fresh CRC-verified calibration read. It preserves the rest of the 1012-byte calibration block, sends the legacy `#B1#` frame, and requires the returned calibration and map CRCs to match. Other calibration and settings writes are not implemented. Both hardware write paths still need physical ECU verification; use a recoverable setup and compare with the legacy app before relying on them.
 
 This read path is based on the provided legacy source but still needs a real Bluetooth/ECU comparison before it can be treated as verified for a particular firmware. The default map ID is 1, matching the legacy older-firmware call site; choose the ID used in the legacy app for your ECU.
 

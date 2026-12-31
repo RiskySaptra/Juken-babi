@@ -9,6 +9,7 @@ type Props = {
   connected: boolean;
   dummyConnected: boolean;
   telemetry: EcuTelemetry;
+  telemetryActive: boolean;
   reading: boolean;
   writing: boolean;
   mapId: string;
@@ -32,7 +33,7 @@ export function MapWorkspace(props: Props) {
             </div>
             <label className={ui("map-id-control")}>
               MAP ID
-              <input className={ui("map-id-input")} type="number" min="0" max="255" value={props.mapId} onChange={(event) => props.onMapId(event.target.value)} />
+              <input className={ui("map-id-input")} type="number" min="1" max="2" value={props.mapId} onChange={(event) => props.onMapId(event.target.value)} />
             </label>
             <button
               className={ui("btn btn-subtle")}
@@ -49,6 +50,7 @@ export function MapWorkspace(props: Props) {
             initialField={props.field}
             simulated={props.dummyConnected}
             telemetry={props.telemetry}
+            telemetryActive={props.telemetryActive}
             writing={props.writing}
             onWrite={props.onWrite}
           />
@@ -64,12 +66,12 @@ export function MapWorkspace(props: Props) {
                 : "Connect over USB, Bluetooth, or TCP. Once online, read a map to inspect its fuel and timing tables."}</p>
               <div className={ui("empty-map-points")}>
                 <span><Check aria-hidden="true" /> CRC-checked source</span>
-                <span><Check aria-hidden="true" /> Four editable tables</span>
+                <span><Check aria-hidden="true" /> Five editable tables</span>
                 <span><Check aria-hidden="true" /> Local draft before write</span>
               </div>
             </div>
             <div className={ui("empty-map-preview")} aria-label="Tables available after reading a map">
-              <div className={ui("empty-preview-head")}><span>TABLES IN THIS MAP</span><span>4 FIELDS</span></div>
+              <div className={ui("empty-preview-head")}><span>TABLES IN THIS MAP</span><span>5 FIELDS</span></div>
               <div className={ui("empty-preview-table")}><i className={ui("preview-icon preview-fuel")}><Fuel /></i><span><b>Base fuel</b><small>Primary fuel map</small></span><span className={ui("preview-grid fuel-grid")} aria-hidden="true" /></div>
               <div className={ui("empty-preview-table")}><i className={ui("preview-icon preview-correction")}><Activity /></i><span><b>Fuel correction</b><small>Fuel trim map</small></span><span className={ui("preview-grid correction-grid")} aria-hidden="true" /></div>
               <div className={ui("empty-preview-table")}><i className={ui("preview-icon preview-injector")}><Clock3 /></i><span><b>Injector timing</b><small>Injection phase map</small></span><span className={ui("preview-grid injector-grid")} aria-hidden="true" /></div>
@@ -85,7 +87,7 @@ export function MapWorkspace(props: Props) {
             <div className={ui("empty-map-controls")}>
               <label className={ui("empty-map-id")}>
                 <span>MAP ID</span>
-                <input type="number" min="0" max="255" value={props.mapId} disabled={props.reading || props.writing} onChange={(event) => props.onMapId(event.target.value)} />
+                <input type="number" min="1" max="2" value={props.mapId} disabled={props.reading || props.writing} onChange={(event) => props.onMapId(event.target.value)} />
               </label>
               <Button className={ui("empty-map-cta")} disabled={props.reading || props.writing} onClick={props.connected ? props.onRead : props.onConnect}>
                 {props.reading ? <><span className={ui("button-spinner")} /> Reading ECU</> : props.connected ? <><ArrowDownToLine aria-hidden="true" /> Read ECU maps</> : <>Connect ECU <Cable aria-hidden="true" /></>}

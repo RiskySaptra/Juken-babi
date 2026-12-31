@@ -16,11 +16,12 @@ struct EcuSession {
     verified_map: Arc<Mutex<Option<VerifiedMap>>>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct VerifiedMap {
     core: u8,
     calibration_crc: u32,
     map_crc: u32,
+    calibration: Vec<u8>,
 }
 
 #[derive(serde::Deserialize)]
@@ -42,6 +43,39 @@ struct EcuMapWriteResult {
     calibration_crc: u32,
     map_crc: u32,
     verified: bool,
+}
+
+#[derive(serde::Deserialize)]
+struct EcuRpmLimitWrite {
+    core: u8,
+    #[serde(rename = "sourceCalibrationCrc")]
+    source_calibration_crc: u32,
+    rpm_limit: u16,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EcuRpmLimitWriteResult {
+    core: u8,
+    calibration_crc: u32,
+    map_crc: u32,
+    rpm_limit: u16,
+    verified: bool,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LiveTelemetry {
+    core: u8,
+    rpm: f64,
+    throttle: f64,
+    temperature: f64,
+    voltage: f64,
+    afr_raw: f64,
+    map_pressure_scaled: f64,
+    intake_air_temperature: f64,
+    fuel_pump_current_a: f64,
+    injector_current_a: f64,
 }
 
 #[derive(serde::Serialize)]
@@ -181,6 +215,9 @@ const CAL_SIZE: usize = 1012;
 const MAP_CELLS: usize = 1281;
 const MAP_SIZE: usize = MAP_CELLS * (2 + 2 + 2 + 1 + 1);
 const BULK_END: &[u8] = b"*eE*\r\n";
+// Legacy cal_t is Pack=1: the ecu_pt field starts at byte 578 and RpmLimit
+// is its third u16 field, at byte 582.
+const RPM_LIMIT_OFFSET: usize = 582;
 
 #[derive(serde::Serialize)]
 struct EcuMapRead {
@@ -196,9 +233,12 @@ struct EcuMapRead {
     warmup_fuel: Vec<i16>,
     warmup_spark: Vec<i16>,
     warmup_axis: Vec<i16>,
+    rpm_limit: u16,
     current_calibration_crc: u32,
     map_crc: u32,
     crc_valid: bool,
+    #[serde(skip)]
+    calibration: Vec<u8>,
 }
 
 fn write_link(link: &mut ActiveLink, data: &[u8]) -> Result<(), String> {
@@ -284,28 +324,15 @@ fn read_bulk(
 fn read_crc_reply(link: &mut ActiveLink) -> Result<(u32, u32), String> {
     write_link(link, b"1500\r\n").map_err(|e| format!("Could not request ECU checksums: {e}"))?;
     let deadline = Instant::now() + Duration::from_secs(5);
-    let mut line = Vec::new();
+    let mut pending = Vec::new();
     let mut chunk = [0u8; 256];
     while Instant::now() < deadline {
         match read_link(link, &mut chunk) {
             Ok(0) => return Err("Connection closed while waiting for ECU checksums".into()),
             Ok(count) => {
-                line.extend_from_slice(&chunk[..count]);
-                if line.contains(&b'\n') {
-                    let text = String::from_utf8_lossy(&line);
-                    let fields: Vec<_> = text.trim().split(';').collect();
-                    if fields
-                        .first()
-                        .is_some_and(|id| id.eq_ignore_ascii_case("9500"))
-                        && fields.len() == 3
-                    {
-                        let cal = u32::from_str_radix(fields[1].trim(), 16)
-                            .map_err(|_| "Invalid calibration CRC from ECU".to_string())?;
-                        let map = u32::from_str_radix(fields[2].trim(), 16)
-                            .map_err(|_| "Invalid map CRC from ECU".to_string())?;
-                        return Ok((cal, map));
-                    }
-                    line.clear();
+                pending.extend_from_slice(&chunk[..count]);
+                if let Some(reply) = take_crc_reply(&mut pending)? {
+                    return Ok(reply);
                 }
             }
             Err(error)
@@ -317,6 +344,96 @@ fn read_crc_reply(link: &mut ActiveLink) -> Result<(u32, u32), String> {
         }
     }
     Err("Timed out waiting for ECU checksum reply".into())
+}
+
+fn parse_crc_line(line: &[u8]) -> Result<Option<(u32, u32)>, String> {
+    let text = String::from_utf8_lossy(line);
+    let fields: Vec<_> = text.trim().split(';').collect();
+    if !fields
+        .first()
+        .is_some_and(|id| id.eq_ignore_ascii_case("9500"))
+    {
+        return Ok(None);
+    }
+    if fields.len() != 3 {
+        return Err("Malformed ECU checksum reply".into());
+    }
+    let cal = u32::from_str_radix(fields[1].trim(), 16)
+        .map_err(|_| "Invalid calibration CRC from ECU".to_string())?;
+    let map = u32::from_str_radix(fields[2].trim(), 16)
+        .map_err(|_| "Invalid map CRC from ECU".to_string())?;
+    Ok(Some((cal, map)))
+}
+
+fn take_crc_reply(pending: &mut Vec<u8>) -> Result<Option<(u32, u32)>, String> {
+    while let Some(newline) = pending.iter().position(|byte| *byte == b'\n') {
+        let line: Vec<_> = pending.drain(..=newline).collect();
+        if let Some(reply) = parse_crc_line(&line)? {
+            return Ok(Some(reply));
+        }
+    }
+    Ok(None)
+}
+
+fn parse_a603_line(line: &[u8]) -> Result<Option<LiveTelemetry>, String> {
+    let text = String::from_utf8_lossy(line);
+    let fields: Vec<_> = text.trim().split(';').collect();
+    if !fields.first().is_some_and(|id| id.eq_ignore_ascii_case("A603")) {
+        return Ok(None);
+    }
+    if fields.len() < 11 {
+        return Err(format!("Malformed A603 telemetry packet: {} fields", fields.len()));
+    }
+    let value = |index: usize, label: &str| -> Result<f64, String> {
+        fields[index]
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|number| number.is_finite())
+            .ok_or_else(|| format!("Invalid {label} in A603 telemetry packet"))
+    };
+    let core_value = value(3, "map ID")?;
+    if core_value.fract() != 0.0 || !(1.0..=2.0).contains(&core_value) {
+        return Err("A603 telemetry reported an unsupported map ID".into());
+    }
+    Ok(Some(LiveTelemetry {
+        core: core_value as u8,
+        throttle: value(1, "TPS")?,
+        voltage: value(2, "battery voltage")?,
+        rpm: value(4, "RPM")?,
+        temperature: value(5, "engine temperature")? / 10.0,
+        afr_raw: value(6, "AFR")?,
+        map_pressure_scaled: value(7, "MAP")? / 10.0,
+        intake_air_temperature: value(8, "IAT")? / 10.0,
+        fuel_pump_current_a: value(9, "fuel pump current")? / 1000.0,
+        injector_current_a: value(10, "injector current")? / 1000.0,
+    }))
+}
+
+fn take_a603_packet(pending: &mut Vec<u8>) -> Result<Option<LiveTelemetry>, String> {
+    while let Some(newline) = pending.iter().position(|byte| *byte == b'\n') {
+        let line: Vec<_> = pending.drain(..=newline).collect();
+        if let Some(telemetry) = parse_a603_line(&line)? {
+            return Ok(Some(telemetry));
+        }
+    }
+    Ok(None)
+}
+
+fn validate_core(core: u8) -> Result<(), String> {
+    if (1..=2).contains(&core) {
+        Ok(())
+    } else {
+        Err("The legacy Juken app supports map IDs 1 and 2.".into())
+    }
+}
+
+fn set_rpm_limit(calibration: &mut [u8], rpm_limit: u16) -> Result<(), String> {
+    let field = calibration
+        .get_mut(RPM_LIMIT_OFFSET..RPM_LIMIT_OFFSET + 2)
+        .ok_or_else(|| "Calibration block is too short to contain the RPM limit.".to_string())?;
+    field.copy_from_slice(&rpm_limit.to_le_bytes());
+    Ok(())
 }
 
 fn stm32_crc(bytes: &[u8]) -> Result<u32, String> {
@@ -368,6 +485,7 @@ fn i8_map(data: &[u8], start: usize) -> Result<Vec<i8>, String> {
 }
 
 fn read_map(link: &mut ActiveLink, core: u8) -> Result<EcuMapRead, String> {
+    validate_core(core)?;
     let calibration = read_bulk(link, 5377, "0", b"#B1#", CAL_SIZE)?;
     // The legacy workflow also reads the factory calibration block before requesting the selected core map.
     let _factory_calibration = read_bulk(link, 5377, "1", b"#B1#", CAL_SIZE)?;
@@ -389,9 +507,11 @@ fn read_map(link: &mut ActiveLink, core: u8) -> Result<EcuMapRead, String> {
         warmup_fuel: i16_array(&calibration, 4 + 16 * 2, 16)?,
         warmup_spark: i16_array(&calibration, 4 + 16 * 4, 16)?,
         warmup_axis: i16_array(&calibration, 4 + 16 * 6, 16)?,
+        rpm_limit: u16_array(&calibration, RPM_LIMIT_OFFSET, 1)?[0],
         current_calibration_crc: local_cal_crc,
         map_crc: local_map_crc,
         crc_valid: ecu_cal_crc == local_cal_crc && ecu_map_crc == local_map_crc,
+        calibration,
     })
 }
 
@@ -432,6 +552,7 @@ async fn write_ecu_map(
     session: tauri::State<'_, EcuSession>,
     draft: EcuMapWrite,
 ) -> Result<EcuMapWriteResult, String> {
+    validate_core(draft.core)?;
     let map_bytes = encode_map(&draft)?;
     let expected_map_crc = stm32_crc(&map_bytes)?;
     let link = Arc::clone(&session.link);
@@ -448,7 +569,7 @@ async fn write_ecu_map(
             let mut verified = verified_map
                 .lock()
                 .map_err(|_| "Map verification state lock failed".to_string())?;
-            let baseline = verified.ok_or_else(|| {
+            let baseline = verified.as_ref().cloned().ok_or_else(|| {
                 "Read a map and verify its CRC before writing any map data.".to_string()
             })?;
             if baseline.core != draft.core || baseline.map_crc != draft.source_map_crc {
@@ -483,6 +604,7 @@ async fn write_ecu_map(
             core: draft.core,
             calibration_crc,
             map_crc,
+            calibration: baseline.calibration,
         });
         Ok(EcuMapWriteResult {
             core: draft.core,
@@ -493,6 +615,116 @@ async fn write_ecu_map(
     })
     .await
     .map_err(|error| format!("ECU map write worker failed: {error}"))?
+}
+
+#[tauri::command]
+async fn write_ecu_rpm_limit(
+    session: tauri::State<'_, EcuSession>,
+    draft: EcuRpmLimitWrite,
+) -> Result<EcuRpmLimitWriteResult, String> {
+    validate_core(draft.core)?;
+    if !(1_000..=16_000).contains(&draft.rpm_limit) {
+        return Err("RPM limit must be between 1,000 and 16,000 RPM.".into());
+    }
+    let link = Arc::clone(&session.link);
+    let verified_map = Arc::clone(&session.verified_map);
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut slot = link.lock().map_err(|_| "Session lock failed".to_string())?;
+        let active_link = slot
+            .as_mut()
+            .ok_or_else(|| "Connect to an ECU transport first".to_string())?;
+        let baseline = {
+            let mut verified = verified_map
+                .lock()
+                .map_err(|_| "Map verification state lock failed".to_string())?;
+            let baseline = verified.as_ref().cloned().ok_or_else(|| {
+                "Read and CRC-verify the ECU calibration before changing the RPM limit.".to_string()
+            })?;
+            if baseline.core != draft.core || baseline.calibration_crc != draft.source_calibration_crc {
+                return Err("The calibration does not match the latest verified ECU read. Read it again before changing the RPM limit.".into());
+            }
+            *verified = None;
+            baseline
+        };
+
+        let mut calibration = baseline.calibration.clone();
+        set_rpm_limit(&mut calibration, draft.rpm_limit)?;
+        let expected_calibration_crc = stm32_crc(&calibration)?;
+        let mut frame = Vec::with_capacity(4 + calibration.len() + BULK_END.len());
+        frame.extend_from_slice(b"#B1#");
+        frame.extend_from_slice(&calibration);
+        frame.extend_from_slice(BULK_END);
+        write_link(active_link, &frame)
+            .map_err(|error| format!("Could not send calibration payload: {error}"))?;
+        std::thread::sleep(Duration::from_millis(250));
+
+        let (calibration_crc, map_crc) = read_crc_reply(active_link)?;
+        if calibration_crc != expected_calibration_crc || map_crc != baseline.map_crc {
+            return Err(format!(
+                "ECU did not verify the RPM limit write (calibration ECU {calibration_crc:08X}, expected {expected_calibration_crc:08X}; map ECU {map_crc:08X}, expected {:08X}). Read the ECU again before continuing.",
+                baseline.map_crc
+            ));
+        }
+
+        *verified_map
+            .lock()
+            .map_err(|_| "Map verification state lock failed".to_string())? = Some(VerifiedMap {
+            core: draft.core,
+            calibration_crc,
+            map_crc,
+            calibration,
+        });
+        Ok(EcuRpmLimitWriteResult {
+            core: draft.core,
+            calibration_crc,
+            map_crc,
+            rpm_limit: draft.rpm_limit,
+            verified: true,
+        })
+    })
+    .await
+    .map_err(|error| format!("RPM limit write worker failed: {error}"))?
+}
+
+#[tauri::command]
+async fn read_live_telemetry(
+    session: tauri::State<'_, EcuSession>,
+) -> Result<LiveTelemetry, String> {
+    let link = Arc::clone(&session.link);
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut slot = link.lock().map_err(|_| "Session lock failed".to_string())?;
+        let active_link = slot
+            .as_mut()
+            .ok_or_else(|| "Connect to an ECU transport first".to_string())?;
+        write_link(active_link, b"4605\r\n")
+            .map_err(|error| format!("Could not request live ECU status: {error}"))?;
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut pending = Vec::new();
+        let mut chunk = [0u8; 512];
+        while Instant::now() < deadline {
+            match read_link(active_link, &mut chunk) {
+                Ok(0) => return Err("Connection closed while waiting for live ECU telemetry".into()),
+                Ok(count) => {
+                    pending.extend_from_slice(&chunk[..count]);
+                    if let Some(telemetry) = take_a603_packet(&mut pending)? {
+                        return Ok(telemetry);
+                    }
+                    if pending.len() > 4096 {
+                        return Err("Live ECU response exceeded the expected packet size".into());
+                    }
+                }
+                Err(error)
+                    if error.kind() == ErrorKind::TimedOut || error.kind() == ErrorKind::WouldBlock =>
+                {
+                    continue;
+                }
+                Err(error) => return Err(format!("Could not read live ECU telemetry: {error}")),
+            }
+        }
+        Err("Timed out waiting for the legacy A603 live telemetry packet".into())
+    })
+    .await
+    .map_err(|error| format!("Live telemetry worker failed: {error}"))?
 }
 
 #[tauri::command]
@@ -633,6 +865,7 @@ async fn read_ecu_map(
     session: tauri::State<'_, EcuSession>,
     core: u8,
 ) -> Result<EcuMapRead, String> {
+    validate_core(core)?;
     let link = Arc::clone(&session.link);
     let verified_map = Arc::clone(&session.verified_map);
     tauri::async_runtime::spawn_blocking(move || {
@@ -652,6 +885,7 @@ async fn read_ecu_map(
             core,
             calibration_crc: result.current_calibration_crc,
             map_crc: result.map_crc,
+            calibration: result.calibration.clone(),
         });
         Ok(result)
     })
@@ -672,7 +906,9 @@ pub fn run() {
             disconnect,
             connection_status,
             read_ecu_map,
-            write_ecu_map
+            write_ecu_map,
+            write_ecu_rpm_limit,
+            read_live_telemetry
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -713,5 +949,59 @@ mod tests {
         let mut draft = sample_write();
         draft.fuel_correction.pop();
         assert!(encode_map(&draft).is_err());
+    }
+
+    #[test]
+    fn crc_parser_ignores_other_lines_and_parses_legacy_reply() {
+        assert_eq!(parse_crc_line(b"4605\r\n").unwrap(), None);
+        assert_eq!(
+            parse_crc_line(b"9500;1234ABCD;89ABCDEF\r\n").unwrap(),
+            Some((0x1234_ABCD, 0x89AB_CDEF))
+        );
+    }
+
+    #[test]
+    fn crc_parser_keeps_incomplete_line_and_finds_reply_after_other_lines() {
+        let mut pending = b"4605\r\n9500;1234ABCD;".to_vec();
+        assert_eq!(take_crc_reply(&mut pending).unwrap(), None);
+        pending.extend_from_slice(b"89ABCDEF\r\n");
+        assert_eq!(
+            take_crc_reply(&mut pending).unwrap(),
+            Some((0x1234_ABCD, 0x89AB_CDEF))
+        );
+        assert!(pending.is_empty());
+    }
+
+    #[test]
+    fn core_validation_matches_legacy_map_selection() {
+        assert!(validate_core(1).is_ok());
+        assert!(validate_core(2).is_ok());
+        assert!(validate_core(0).is_err());
+        assert!(validate_core(3).is_err());
+    }
+
+    #[test]
+    fn rpm_limit_patch_changes_only_the_legacy_calibration_field() {
+        let mut calibration = vec![0xA5; CAL_SIZE];
+        set_rpm_limit(&mut calibration, 16_000).unwrap();
+        assert_eq!(&calibration[RPM_LIMIT_OFFSET..RPM_LIMIT_OFFSET + 2], &16_000u16.to_le_bytes());
+        assert!(calibration[..RPM_LIMIT_OFFSET].iter().all(|byte| *byte == 0xA5));
+        assert!(calibration[RPM_LIMIT_OFFSET + 2..].iter().all(|byte| *byte == 0xA5));
+        assert!(set_rpm_limit(&mut calibration[..RPM_LIMIT_OFFSET + 1], 12_000).is_err());
+    }
+
+    #[test]
+    fn parses_legacy_a603_live_telemetry_and_scaling() {
+        let packet = parse_a603_line(b"A603;35;13.8;2;4250;845;128;1012;273;850;1250\r\n")
+            .unwrap()
+            .unwrap();
+        assert_eq!(packet.core, 2);
+        assert_eq!(packet.throttle, 35.0);
+        assert_eq!(packet.rpm, 4250.0);
+        assert_eq!(packet.temperature, 84.5);
+        assert_eq!(packet.map_pressure_scaled, 101.2);
+        assert_eq!(packet.intake_air_temperature, 27.3);
+        assert_eq!(packet.fuel_pump_current_a, 0.85);
+        assert_eq!(packet.injector_current_a, 1.25);
     }
 }

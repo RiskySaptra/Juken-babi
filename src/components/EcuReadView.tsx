@@ -10,7 +10,7 @@ const mapLabels: Record<MapField, string> = {
   injection_timing: "Injector timing",
   fuel_correction_tb: "Correction TB",
 };
-const visibleFields: MapField[] = ["fuel_base", "fuel_correction", "injection_timing", "ignition_timing"];
+const visibleFields: MapField[] = ["fuel_base", "fuel_correction", "injection_timing", "ignition_timing", "fuel_correction_tb"];
 const loadAxis = [0, 2, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 85, 90, 95, 100];
 type EditSnapshot = { field: MapField; values: number[] };
 const boundsFor = (target: MapField): [number, number] =>
@@ -25,11 +25,12 @@ type Props = {
   initialField: MapField;
   simulated: boolean;
   telemetry: EcuTelemetry;
+  telemetryActive: boolean;
   writing: boolean;
   onWrite: (draft: EcuMapWrite) => Promise<void>;
 };
 
-export function EcuReadView({ data, initialField, simulated, telemetry, writing, onWrite }: Props) {
+export function EcuReadView({ data, initialField, simulated, telemetry, telemetryActive, writing, onWrite }: Props) {
   const [field, setField] = useState<MapField>(initialField);
   useEffect(() => setField(initialField), [initialField]);
   const [drafts, setDrafts] = useState<Record<MapField, number[]>>(() => ({
@@ -91,9 +92,10 @@ export function EcuReadView({ data, initialField, simulated, telemetry, writing,
     return `rgba(${color[0]}, ${color[1]}, ${color[2]}, .38)`;
   };
   const bounds = boundsFor(field);
-  const liveColumn = Math.max(0, Math.min(data.columns - 1, Math.round((telemetry.rpm - 1500) / 250)));
-  const liveRow = loadAxis.slice(0, data.rows).reduce((nearest, load, index, axis) =>
-    Math.abs(load - telemetry.throttle) < Math.abs(axis[nearest] - telemetry.throttle) ? index : nearest, 0);
+  const liveColumn = Math.max(0, Math.min(data.columns - 1, Math.round((telemetry.rpm - 1000) / 250)));
+  const liveRow = telemetry.throttle < 1
+    ? 0
+    : Math.min(data.rows - 1, Math.max(1, Math.floor(telemetry.throttle / 5) + 1));
   const updateCell = (targetField: MapField, row: number, column: number, value: number) => {
     if (!data.crc_valid || writing) return;
     const targetValues = drafts[targetField];
@@ -214,7 +216,7 @@ export function EcuReadView({ data, initialField, simulated, telemetry, writing,
         </span>
       </div>
       <p className={ui("feature-description")}>
-        Read and edit base fuel, fuel correction, injector timing, and ignition timing together. Rows show load and columns show RPM; values are displayed in raw ECU units.
+        Read and edit all five packed map tables together. Rows show load and columns show RPM; values are displayed in raw ECU units.
       </p>
       <div className={ui("map-summary-grid")}>
         <div className={ui("map-summary-card")}><span>TABLE SIZE</span><b>{data.rows} × {data.columns}</b><small>{values.length.toLocaleString()} raw values</small></div>
@@ -278,21 +280,21 @@ export function EcuReadView({ data, initialField, simulated, telemetry, writing,
                 <span className={ui("matrix-legend")}><i className={ui("legend-live")} /> Live <i className={ui("legend-selected")} /> Selected <span>Arrow keys navigate · select a cell to edit</span></span>
                 <div className={ui("matrix-heading-actions")}>
                   <button className={ui("heatmap-toggle", heatmapEnabled && "heatmap-toggle-active")} type="button" aria-pressed={heatmapEnabled} onClick={() => setHeatmapEnabled((enabled) => !enabled)}><i /> Heatmap</button>
-                  {simulated ? <span className={ui("live-cell-status")}><i className={ui("live-cell-dot")} /> LIVE POSITION · {Math.round(telemetry.rpm)} RPM · {Math.round(telemetry.throttle)}% TPS</span> : <span className={ui("matrix-crc-status")}>{data.crc_valid ? "CRC OK" : "CRC ERROR"}</span>}
+                  {telemetryActive ? <span className={ui("live-cell-status")}><i className={ui("live-cell-dot")} /> {simulated ? "SIMULATED" : "LIVE ECU"} POSITION · {Math.round(telemetry.rpm)} RPM · {Math.round(telemetry.throttle)}% TPS</span> : <span className={ui("matrix-crc-status")}>{data.crc_valid ? "CRC OK" : "CRC ERROR"}</span>}
                 </div>
               </div>
               <div className={ui("legacy-map-scroll")}>
                 <table className={ui("legacy-map-table")}>
-                  <thead><tr><th>LOAD</th>{Array.from({ length: data.columns }, (_, column) => <th key={column}>{1500 + column * 250}</th>)}</tr></thead>
+                  <thead><tr><th>LOAD</th>{Array.from({ length: data.columns }, (_, column) => <th key={column}>{1000 + column * 250}</th>)}</tr></thead>
                   <tbody>{Array.from({ length: data.rows }, (_, row) => <tr key={row}>
                     <th>{loadAxis[row] ?? `${row * 5}%`}{typeof loadAxis[row] === "number" ? "%" : ""}</th>
                     {Array.from({ length: data.columns }, (_, column) => {
-                      const liveCell = simulated && row === liveRow && column === liveColumn;
+                      const liveCell = telemetryActive && row === liveRow && column === liveColumn;
                       const selectedCell = selected[0] === row && selected[1] === column;
                       const value = values[row * data.columns + column] ?? 0;
                       const original = data[field][row * data.columns + column];
                       return <td key={column} style={heatmapEnabled ? { backgroundColor: heatmapColor(value) } : undefined} className={ui("ecu-map-cell", liveCell && "ecu-map-cell-live", selectedCell && "ecu-map-cell-selected", value !== original && "ecu-map-cell-modified")}>
-                      <input data-map-cell={`${row}-${column}`} aria-label={`${mapLabels[field]}, ${loadAxis[row] ?? row * 5}% load at ${1500 + column * 250} RPM${liveCell ? ", current simulated telemetry position" : ""}`} type="number" step="1" min={bounds[0]} max={bounds[1]} readOnly={!data.crc_valid || writing} value={value} onFocus={() => setSelected([row, column])} onChange={(event) => updateCell(field, row, column, Number(event.target.value))} onKeyDown={(event) => {
+                      <input data-map-cell={`${row}-${column}`} aria-label={`${mapLabels[field]}, ${loadAxis[row] ?? row * 5}% load at ${1000 + column * 250} RPM${liveCell ? ", current live telemetry position" : ""}`} type="number" step="1" min={bounds[0]} max={bounds[1]} readOnly={!data.crc_valid || writing} value={value} onFocus={() => setSelected([row, column])} onChange={(event) => updateCell(field, row, column, Number(event.target.value))} onKeyDown={(event) => {
                         const moves: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
                         const move = moves[event.key];
                         if (!move) return;
@@ -311,7 +313,7 @@ export function EcuReadView({ data, initialField, simulated, telemetry, writing,
           <div className={ui("selected-cell-title")}>SELECTED CELL · {selectedFieldLabel.toUpperCase()}</div>
           <div className={ui("selected-cell-meta")}>
             <span>LOAD <b>{loadAxis[selected[0]] ?? selected[0] * 5}%</b></span>
-            <span>RPM <b>{1500 + selected[1] * 250}</b></span>
+            <span>RPM <b>{1000 + selected[1] * 250}</b></span>
             <span>DELTA <b className={selectedValue - data[field][selected[0] * data.columns + selected[1]] ? "selected-delta-changed" : ""}>{selectedValue - data[field][selected[0] * data.columns + selected[1]] > 0 ? "+" : ""}{selectedValue - data[field][selected[0] * data.columns + selected[1]]}</b></span>
           </div>
         </div>

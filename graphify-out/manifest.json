@@ -30,9 +30,9 @@
     "semantic_hash": "903e3c84568adc62ad97ef9b8a4a1010"
   },
   "src-tauri/src/lib.rs": {
-    "mtime": 1798692991.4089072,
-    "seen": 1798693146.2453022,
-    "ast_hash": "d9a7c565114a4a4d61dd25e087423b6d",
+    "mtime": 1798699730.3753712,
+    "seen": 1798699737.0214584,
+    "ast_hash": "78ee29c83cbe11d930c80eb3e74d745d",
     "semantic_hash": ""
   },
   "src-tauri/src/main.rs": {
@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "src/App.tsx": {
-    "mtime": 1798696513.0632296,
-    "seen": 1798696580.1919508,
-    "ast_hash": "e8fc47bc01c61cf5c5ec60589409f127",
+    "mtime": 1798699730.40786,
+    "seen": 1798699737.0214584,
+    "ast_hash": "769e878632497750348f92dcafd25985",
     "semantic_hash": ""
   },
   "src/components/ConnectionDialog.tsx": {
@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "src/components/EcuReadView.tsx": {
-    "mtime": 1798696402.8833418,
-    "seen": 1798696411.1561027,
-    "ast_hash": "c9c1373380dd171f5f16768e963fe154",
+    "mtime": 1798699600.808394,
+    "seen": 1798699737.0214584,
+    "ast_hash": "67e31a615a7a712a5a551c1bbc7e1654",
     "semantic_hash": ""
   },
   "src/components/FuelUsagePage.tsx": {
@@ -72,9 +72,9 @@
     "semantic_hash": "69077e60d89fc3869d9a231faf785c28"
   },
   "src/components/MapWorkspace.tsx": {
-    "mtime": 1798696631.8564577,
-    "seen": 1798696644.38376,
-    "ast_hash": "d96b53a60c9ee8e04d0a3428be7028ec",
+    "mtime": 1798699600.8638678,
+    "seen": 1798699737.0214584,
+    "ast_hash": "ff6e6b65efba0b8de462bb578388fc45",
     "semantic_hash": ""
   },
   "src/components/MetricCard.tsx": {
@@ -84,9 +84,9 @@
     "semantic_hash": "47062f73cc1c639b513c3167fcd2bd0e"
   },
   "src/components/WorkspaceSection.tsx": {
-    "mtime": 1798695954.986675,
-    "seen": 1798695969.1839392,
-    "ast_hash": "088858bb9323e43be76ad12af5505a22",
+    "mtime": 1798699730.4284897,
+    "seen": 1798699737.0214584,
+    "ast_hash": "e2d2528f88dbb393b5f8707cadb8edda",
     "semantic_hash": ""
   },
   "src/components/ui/badge.tsx": {
@@ -138,9 +138,9 @@
     "semantic_hash": "ea7bebc824e5f67b3b9aef34cb4f9491"
   },
   "src/types.ts": {
-    "mtime": 1798695301.82434,
-    "seen": 1798695360.1248977,
-    "ast_hash": "a888770ece4a6e54cdaff46f04218d0a",
+    "mtime": 1798699730.3911808,
+    "seen": 1798699737.0214584,
+    "ast_hash": "6daae301da44f9b2cdaf31c74c73fe20",
     "semantic_hash": ""
   },
   "src/vite-env.d.ts": {
@@ -186,9 +186,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798695339.3567007,
-    "seen": 1798695360.1248977,
-    "ast_hash": "dfc16a105f78fbca767a309ba975dbc4",
+    "mtime": 1798699730.451123,
+    "seen": 1798699737.0214584,
+    "ast_hash": "ef471bf09d649feca17eaee61a285d65",
     "semantic_hash": ""
   },
   "REBUILD_BRIEF.md": {
@@ -303,12 +303,6 @@
     "mtime": 1798629580.1237118,
     "seen": 1798691222.6041367,
     "ast_hash": "f0402b67b6ce880f65666bb49e841696",
-    "semantic_hash": ""
-  },
-  "ECU Workbench - ECU Maps Redesign.html": {
-    "mtime": 1798696097.7026157,
-    "seen": 1798696368.1127663,
-    "ast_hash": "7d95ebd9f01a4a78f89f63274b4bcf90",
     "semantic_hash": ""
   }
 }
