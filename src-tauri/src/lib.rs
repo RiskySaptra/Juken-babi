@@ -11,7 +11,38 @@ enum ActiveLink {
 }
 
 #[derive(Default)]
-struct EcuSession(Arc<Mutex<Option<ActiveLink>>>);
+struct EcuSession {
+    link: Arc<Mutex<Option<ActiveLink>>>,
+    verified_map: Arc<Mutex<Option<VerifiedMap>>>,
+}
+
+#[derive(Clone, Copy)]
+struct VerifiedMap {
+    core: u8,
+    calibration_crc: u32,
+    map_crc: u32,
+}
+
+#[derive(serde::Deserialize)]
+struct EcuMapWrite {
+    core: u8,
+    #[serde(rename = "sourceMapCrc")]
+    source_map_crc: u32,
+    fuel_base: Vec<i16>,
+    injection_timing: Vec<u16>,
+    ignition_timing: Vec<u16>,
+    fuel_correction: Vec<i8>,
+    fuel_correction_tb: Vec<i8>,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EcuMapWriteResult {
+    core: u8,
+    calibration_crc: u32,
+    map_crc: u32,
+    verified: bool,
+}
 
 #[derive(serde::Serialize)]
 struct PortInfo {
@@ -364,6 +395,106 @@ fn read_map(link: &mut ActiveLink, core: u8) -> Result<EcuMapRead, String> {
     })
 }
 
+fn encode_map(draft: &EcuMapWrite) -> Result<Vec<u8>, String> {
+    let lengths = [
+        draft.fuel_base.len(),
+        draft.injection_timing.len(),
+        draft.ignition_timing.len(),
+        draft.fuel_correction.len(),
+        draft.fuel_correction_tb.len(),
+    ];
+    if lengths.iter().any(|length| *length != MAP_CELLS) {
+        return Err(format!(
+            "Each map table must contain exactly {MAP_CELLS} values."
+        ));
+    }
+
+    let mut bytes = Vec::with_capacity(MAP_SIZE);
+    for value in &draft.fuel_base {
+        bytes.extend_from_slice(&value.to_le_bytes());
+    }
+    for value in &draft.injection_timing {
+        bytes.extend_from_slice(&value.to_le_bytes());
+    }
+    for value in &draft.ignition_timing {
+        bytes.extend_from_slice(&value.to_le_bytes());
+    }
+    bytes.extend(draft.fuel_correction.iter().map(|value| *value as u8));
+    bytes.extend(draft.fuel_correction_tb.iter().map(|value| *value as u8));
+    if bytes.len() != MAP_SIZE {
+        return Err("Encoded map did not match the legacy map size.".into());
+    }
+    Ok(bytes)
+}
+
+#[tauri::command]
+async fn write_ecu_map(
+    session: tauri::State<'_, EcuSession>,
+    draft: EcuMapWrite,
+) -> Result<EcuMapWriteResult, String> {
+    let map_bytes = encode_map(&draft)?;
+    let expected_map_crc = stm32_crc(&map_bytes)?;
+    let link = Arc::clone(&session.link);
+    let verified_map = Arc::clone(&session.verified_map);
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut slot = link
+            .lock()
+            .map_err(|_| "Session lock failed".to_string())?;
+        let active_link = slot
+            .as_mut()
+            .ok_or_else(|| "Connect to an ECU transport first".to_string())?;
+
+        let baseline = {
+            let mut verified = verified_map
+                .lock()
+                .map_err(|_| "Map verification state lock failed".to_string())?;
+            let baseline = verified.ok_or_else(|| {
+                "Read a map and verify its CRC before writing any map data.".to_string()
+            })?;
+            if baseline.core != draft.core || baseline.map_crc != draft.source_map_crc {
+                return Err("The draft does not match the latest CRC-verified map read. Read the target map again.".into());
+            }
+            *verified = None;
+            baseline
+        };
+
+        let mut frame = Vec::with_capacity(4 + map_bytes.len() + BULK_END.len());
+        frame.extend_from_slice(b"#B2#");
+        frame.extend_from_slice(&map_bytes);
+        frame.extend_from_slice(BULK_END);
+        write_link(active_link, &frame)
+            .map_err(|error| format!("Could not send map payload: {error}"))?;
+        std::thread::sleep(Duration::from_millis(250));
+
+        // The legacy SendMap flow requests CRC after the complete #B2# map frame.
+        let (calibration_crc, map_crc) = read_crc_reply(active_link)?;
+        if calibration_crc != baseline.calibration_crc {
+            return Err("ECU calibration CRC changed during map write; read the ECU again before continuing.".into());
+        }
+        if map_crc != expected_map_crc {
+            return Err(format!(
+                "ECU map CRC did not match the written payload (ECU {map_crc:08X}, expected {expected_map_crc:08X}). Read the ECU again before another write."
+            ));
+        }
+
+        *verified_map
+            .lock()
+            .map_err(|_| "Map verification state lock failed".to_string())? = Some(VerifiedMap {
+            core: draft.core,
+            calibration_crc,
+            map_crc,
+        });
+        Ok(EcuMapWriteResult {
+            core: draft.core,
+            calibration_crc,
+            map_crc,
+            verified: true,
+        })
+    })
+    .await
+    .map_err(|error| format!("ECU map write worker failed: {error}"))?
+}
+
 #[tauri::command]
 fn list_serial_ports() -> Result<Vec<PortInfo>, String> {
     serialport::available_ports()
@@ -404,16 +535,20 @@ async fn connect_serial(
     port: String,
     baud_rate: u32,
 ) -> Result<String, String> {
-    let session = Arc::clone(&session.0);
+    let link = Arc::clone(&session.link);
+    let verified_map = Arc::clone(&session.verified_map);
     tauri::async_runtime::spawn_blocking(move || {
         let connection = serialport::new(&port, baud_rate)
             .timeout(Duration::from_millis(200))
             .open()
             .map_err(|error| format!("Could not open {port}: {error}"))?;
-        let mut slot = session
+        let mut slot = link
             .lock()
             .map_err(|_| "Session lock failed".to_string())?;
         *slot = Some(ActiveLink::Serial(connection));
+        *verified_map
+            .lock()
+            .map_err(|_| "Map verification state lock failed".to_string())? = None;
         Ok(format!(
             "Serial link opened on {port} at {baud_rate} baud. No ECU command sent."
         ))
@@ -428,7 +563,8 @@ async fn connect_tcp(
     host: String,
     port: u16,
 ) -> Result<String, String> {
-    let session = Arc::clone(&session.0);
+    let link = Arc::clone(&session.link);
+    let verified_map = Arc::clone(&session.verified_map);
     tauri::async_runtime::spawn_blocking(move || {
         let address = format!("{host}:{port}")
             .to_socket_addrs()
@@ -440,10 +576,13 @@ async fn connect_tcp(
         stream
             .set_read_timeout(Some(Duration::from_millis(200)))
             .map_err(|error| error.to_string())?;
-        let mut slot = session
+        let mut slot = link
             .lock()
             .map_err(|_| "Session lock failed".to_string())?;
         *slot = Some(ActiveLink::Tcp(stream));
+        *verified_map
+            .lock()
+            .map_err(|_| "Map verification state lock failed".to_string())? = None;
         Ok(format!(
             "TCP link opened to {address}. No ECU command sent."
         ))
@@ -454,12 +593,16 @@ async fn connect_tcp(
 
 #[tauri::command]
 async fn disconnect(session: tauri::State<'_, EcuSession>) -> Result<(), String> {
-    let session = Arc::clone(&session.0);
+    let link = Arc::clone(&session.link);
+    let verified_map = Arc::clone(&session.verified_map);
     tauri::async_runtime::spawn_blocking(move || {
-        let mut slot = session
+        let mut slot = link
             .lock()
             .map_err(|_| "Session lock failed".to_string())?;
         *slot = None;
+        *verified_map
+            .lock()
+            .map_err(|_| "Map verification state lock failed".to_string())? = None;
         Ok(())
     })
     .await
@@ -469,7 +612,7 @@ async fn disconnect(session: tauri::State<'_, EcuSession>) -> Result<(), String>
 #[tauri::command]
 fn connection_status(session: tauri::State<'_, EcuSession>) -> Result<bool, String> {
     let slot = session
-        .0
+        .link
         .lock()
         .map_err(|_| "Session lock failed".to_string())?;
     Ok(match slot.as_ref() {
@@ -490,15 +633,27 @@ async fn read_ecu_map(
     session: tauri::State<'_, EcuSession>,
     core: u8,
 ) -> Result<EcuMapRead, String> {
-    let session = Arc::clone(&session.0);
+    let link = Arc::clone(&session.link);
+    let verified_map = Arc::clone(&session.verified_map);
     tauri::async_runtime::spawn_blocking(move || {
-        let mut slot = session
+        let mut slot = link
             .lock()
             .map_err(|_| "Session lock failed".to_string())?;
         let link = slot
             .as_mut()
             .ok_or_else(|| "Connect to an ECU transport first".to_string())?;
-        read_map(link, core)
+        *verified_map
+            .lock()
+            .map_err(|_| "Map verification state lock failed".to_string())? = None;
+        let result = read_map(link, core)?;
+        *verified_map
+            .lock()
+            .map_err(|_| "Map verification state lock failed".to_string())? = result.crc_valid.then_some(VerifiedMap {
+            core,
+            calibration_crc: result.current_calibration_crc,
+            map_crc: result.map_crc,
+        });
+        Ok(result)
     })
     .await
     .map_err(|error| format!("ECU read worker failed: {error}"))?
@@ -516,8 +671,47 @@ pub fn run() {
             connect_tcp,
             disconnect,
             connection_status,
-            read_ecu_map
+            read_ecu_map,
+            write_ecu_map
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_write() -> EcuMapWrite {
+        EcuMapWrite {
+            core: 3,
+            source_map_crc: 0x1234_5678,
+            fuel_base: vec![0x1234; MAP_CELLS],
+            injection_timing: vec![0x2345; MAP_CELLS],
+            ignition_timing: vec![0x3456; MAP_CELLS],
+            fuel_correction: vec![-2; MAP_CELLS],
+            fuel_correction_tb: vec![-3; MAP_CELLS],
+        }
+    }
+
+    #[test]
+    fn map_encoder_matches_legacy_packed_field_order() {
+        let bytes = encode_map(&sample_write()).expect("map should encode");
+        assert_eq!(bytes.len(), MAP_SIZE);
+        assert_eq!(&bytes[0..2], &[0x34, 0x12]);
+        assert_eq!(&bytes[MAP_CELLS * 2..MAP_CELLS * 2 + 2], &[0x45, 0x23]);
+        assert_eq!(
+            &bytes[MAP_CELLS * 4..MAP_CELLS * 4 + 2],
+            &[0x56, 0x34]
+        );
+        assert_eq!(bytes[MAP_CELLS * 6], 0xFE);
+        assert_eq!(bytes[MAP_CELLS * 7], 0xFD);
+    }
+
+    #[test]
+    fn map_encoder_rejects_incomplete_tables() {
+        let mut draft = sample_write();
+        draft.fuel_correction.pop();
+        assert!(encode_map(&draft).is_err());
+    }
 }

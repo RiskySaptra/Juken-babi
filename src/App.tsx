@@ -23,6 +23,8 @@ import { Badge } from "./components/ui/badge";
 import type {
   BluetoothDeviceInfo,
   EcuMapRead,
+  EcuMapWrite,
+  EcuMapWriteResult,
   MapField,
   NavItem,
   PortInfo,
@@ -71,6 +73,7 @@ function App() {
   const [connectError, setConnectError] = useState("");
   const [mapId, setMapId] = useState("1");
   const [isReading, setIsReading] = useState(false);
+  const [isWriting, setIsWriting] = useState(false);
   const [readError, setReadError] = useState("");
   const [ecuData, setEcuData] = useState<EcuMapRead | null>(null);
   const [logs, setLogs] = useState([
@@ -187,6 +190,7 @@ function App() {
   };
 
   const readEcu = async () => {
+    if (isWriting) return;
     if (!connected || !isTauri()) {
       setReadError("Open a transport in the Tauri desktop app first.");
       return;
@@ -213,6 +217,40 @@ function App() {
       addLog(`ECU read failed: ${String(error)}`);
     } finally {
       setIsReading(false);
+    }
+  };
+
+  const writeEcuMap = async (draft: EcuMapWrite) => {
+    if (!connected || !isTauri()) throw new Error("Connect to the ECU in the desktop app before writing.");
+    if (!ecuData?.crc_valid || ecuData.core !== draft.core || ecuData.map_crc !== draft.sourceMapCrc)
+      throw new Error("The verified source map changed. Read the target map again before writing.");
+    if (isReading || isWriting) throw new Error("Wait for the current ECU operation to finish.");
+
+    setIsWriting(true);
+    setReadError("");
+    addLog(`Writing map ${draft.core}; the ECU checksum will be verified before success is reported.`);
+    try {
+      const result = await invoke<EcuMapWriteResult>("write_ecu_map", { draft });
+      if (!result.verified || result.core !== draft.core)
+        throw new Error("The ECU did not confirm the written map and checksum.");
+      setEcuData((current) => current && ({
+        ...current,
+        fuel_base: draft.fuel_base,
+        injection_timing: draft.injection_timing,
+        ignition_timing: draft.ignition_timing,
+        fuel_correction: draft.fuel_correction,
+        fuel_correction_tb: draft.fuel_correction_tb,
+        current_calibration_crc: result.calibrationCrc,
+        map_crc: result.mapCrc,
+        crc_valid: true,
+      }));
+      addLog(`Map ${draft.core} write completed and ECU CRC verified.`);
+    } catch (error) {
+      const message = String(error);
+      addLog(`Map write failed or could not be verified: ${message}`);
+      throw new Error(message);
+    } finally {
+      setIsWriting(false);
     }
   };
 
@@ -263,7 +301,7 @@ function App() {
         <div className={ui("sidebar-bottom")}>
           <SidebarItem item={navigation[8]} active={section} onSelect={setSection} />
           <div className={ui("sidebar-divider")} />
-          <button className={ui("ecu-card")} onClick={connected ? disconnect : openConnect}>
+          <button className={ui("ecu-card")} disabled={isReading || isWriting} onClick={connected ? disconnect : openConnect}>
             <span className={ui("ecu-icon-wrap")}>
               <Activity className={ui("ecu-icon")} aria-hidden="true" />
             </span>
@@ -303,6 +341,7 @@ function App() {
             <Button
               variant="secondary"
               className="h-8 px-[11px] text-[10px]"
+              disabled={isWriting || isReading}
               onClick={connected ? disconnect : openConnect}
             >
               {connected ? "Disconnect" : "Connect ECU"}
@@ -327,10 +366,10 @@ function App() {
           <div className={ui("notice")}>
             <span className={ui("notice-icon")}>i</span>
             <div className={ui("notice-content")}>
-              <b className={ui("notice-title")}>Read-only ECU path</b>
+              <b className={ui("notice-title")}>CRC-verified map write path</b>
               <span className={ui("notice-copy")}>
-                Sample preview cells stay local. ECU reads are shown raw with
-                CRC status; writes are disabled.
+                ECU map writes require a verified read and CRC confirmation.
+                Calibration and settings writes remain unavailable.
               </span>
             </div>
           </div>
@@ -342,12 +381,14 @@ function App() {
               field={field}
               connected={connected}
               reading={isReading}
+              writing={isWriting}
               mapId={mapId}
               readError={readError}
               data={ecuData}
               logs={logs}
               onMapId={setMapId}
               onRead={readEcu}
+              onWrite={writeEcuMap}
               onLog={addLog}
             />
           ) : section === "Fuel calculator" ? (
@@ -386,7 +427,7 @@ function App() {
               </b>
             </span>
             <span>
-              WRITES <b>DISABLED</b>
+              ECU WRITES <b>MAP ONLY</b>
             </span>
             <span className={ui("bottom-right")}>
               JUKEN ECU STUDIO <b className={ui("bottom-version")}>v0.2.0</b>

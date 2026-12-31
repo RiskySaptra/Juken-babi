@@ -2,7 +2,7 @@ import { ui } from "../lib/ui";
 import { useRef, useState } from "react";
 import { Activity, BatteryCharging, Gauge, Thermometer } from "lucide-react";
 import { demoRpm, demoTps, makeDemoMap } from "../data/demoMap";
-import type { EcuMapRead, MapField } from "../types";
+import type { EcuMapRead, EcuMapWrite, MapField } from "../types";
 import { EcuReadView } from "./EcuReadView";
 import { MetricCard } from "./MetricCard";
 import { Button } from "./ui/button";
@@ -27,12 +27,14 @@ type Props = {
   field: MapField;
   connected: boolean;
   reading: boolean;
+  writing: boolean;
   mapId: string;
   readError: string;
   data: EcuMapRead | null;
   logs: string[];
   onMapId: (value: string) => void;
   onRead: () => void;
+  onWrite: (draft: EcuMapWrite) => Promise<void>;
   onLog: (message: string) => void;
 };
 
@@ -142,7 +144,7 @@ export function MapWorkspace(props: Props) {
             </label>
             <button
               className={ui("btn btn-subtle")}
-              disabled={!props.connected || props.reading}
+              disabled={!props.connected || props.reading || props.writing}
               onClick={props.onRead}
             >
               {props.reading ? "Reading ECU…" : "Read again"}
@@ -152,9 +154,11 @@ export function MapWorkspace(props: Props) {
             <div className={ui("connect-error")}>{props.readError}</div>
           )}
           <EcuReadView
-            key={props.data.core}
+            key={`${props.data.core}-${props.data.map_crc}`}
             data={props.data}
             initialField={props.field}
+            writing={props.writing}
+            onWrite={props.onWrite}
           />
         </>
       ) : (
@@ -311,7 +315,7 @@ export function MapWorkspace(props: Props) {
                 </label>
                 <button
                   className={ui("btn btn-primary")}
-                  disabled={!props.connected || props.reading}
+                  disabled={!props.connected || props.reading || props.writing}
                   onClick={props.onRead}
                 >
                   {props.reading

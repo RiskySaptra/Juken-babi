@@ -1,6 +1,6 @@
 import { ui } from "../lib/ui";
 import { useEffect, useRef, useState } from "react";
-import type { EcuMapRead, MapField } from "../types";
+import type { EcuMapRead, EcuMapWrite, MapField } from "../types";
 
 const mapLabels: Record<MapField, string> = {
   fuel_correction: "Fuel correction",
@@ -10,9 +10,14 @@ const mapLabels: Record<MapField, string> = {
   fuel_correction_tb: "Correction TB",
 };
 
-type Props = { data: EcuMapRead; initialField: MapField };
+type Props = {
+  data: EcuMapRead;
+  initialField: MapField;
+  writing: boolean;
+  onWrite: (draft: EcuMapWrite) => Promise<void>;
+};
 
-export function EcuReadView({ data, initialField }: Props) {
+export function EcuReadView({ data, initialField, writing, onWrite }: Props) {
   const [field, setField] = useState<MapField>(initialField);
   useEffect(() => setField(initialField), [initialField]);
   const [drafts, setDrafts] = useState<Record<MapField, number[]>>(() => ({
@@ -27,6 +32,7 @@ export function EcuReadView({ data, initialField }: Props) {
   const [undoStack, setUndoStack] = useState<number[][]>([]);
   const [redoStack, setRedoStack] = useState<number[][]>([]);
   const [fileError, setFileError] = useState("");
+  const [writeError, setWriteError] = useState("");
   const cellInputs = useRef<Array<Array<HTMLInputElement | null>>>([]);
   const fileInput = useRef<HTMLInputElement>(null);
   const values = drafts[field];
@@ -38,7 +44,7 @@ export function EcuReadView({ data, initialField }: Props) {
         ? [-32768, 32767]
         : [0, 65535];
   const updateCell = (row: number, column: number, value: number) => {
-    if (!data.crc_valid) return;
+    if (!data.crc_valid || writing) return;
     const bounded = Math.max(
       bounds[0],
       Math.min(bounds[1], Number.isFinite(value) ? Math.trunc(value) : 0),
@@ -53,7 +59,7 @@ export function EcuReadView({ data, initialField }: Props) {
   };
   const undo = () => {
     const previous = undoStack[undoStack.length - 1];
-    if (!previous) return;
+    if (!previous || writing) return;
     setRedoStack((stack) => [...stack, [...values]]);
     setUndoStack((stack) => stack.slice(0, -1));
     setDrafts((current) => ({ ...current, [field]: previous }));
@@ -61,7 +67,7 @@ export function EcuReadView({ data, initialField }: Props) {
   };
   const redo = () => {
     const next = redoStack[redoStack.length - 1];
-    if (!next) return;
+    if (!next || writing) return;
     setUndoStack((stack) => [...stack, [...values]]);
     setRedoStack((stack) => stack.slice(0, -1));
     setDrafts((current) => ({ ...current, [field]: next }));
@@ -114,6 +120,30 @@ export function EcuReadView({ data, initialField }: Props) {
     anchor.click();
     URL.revokeObjectURL(url);
   };
+  const saveToEcu = async () => {
+    if (!data.crc_valid || !edited || writing) return;
+    const confirmed = window.confirm(
+      `Write the complete map ${data.core} to the connected ECU?\n\nThis sends all five map tables using the legacy map transfer and verifies the ECU CRC afterward. Keep the engine off and power stable. Continue only if this ECU and map ID are correct.`,
+    );
+    if (!confirmed) return;
+    setWriteError("");
+    try {
+      await onWrite({
+        core: data.core,
+        sourceMapCrc: data.map_crc,
+        fuel_base: drafts.fuel_base,
+        injection_timing: drafts.injection_timing,
+        ignition_timing: drafts.ignition_timing,
+        fuel_correction: drafts.fuel_correction,
+        fuel_correction_tb: drafts.fuel_correction_tb,
+      });
+      setEdited(false);
+      setUndoStack([]);
+      setRedoStack([]);
+    } catch (error) {
+      setWriteError(error instanceof Error ? error.message : String(error));
+    }
+  };
   return (
     <section className={ui("panel ecu-result-panel")}>
       <div className={ui("panel-heading")}>
@@ -132,7 +162,7 @@ export function EcuReadView({ data, initialField }: Props) {
       </p>
       <div className={ui("draft-toolbar")}>
         <span className={ui("draft-state", edited ? "draft-changed" : "draft-clean")}>
-          {edited ? "LOCAL DRAFT HAS CHANGES" : "READ-ONLY ECU SNAPSHOT"}
+          {edited ? "LOCAL DRAFT HAS CHANGES" : "ECU MAP SNAPSHOT"}
         </span>
         <input
           ref={fileInput}
@@ -141,11 +171,12 @@ export function EcuReadView({ data, initialField }: Props) {
           hidden
           onChange={(event) => void importDraft(event.target.files?.[0])}
         />
-        <button className={ui("btn btn-subtle")} disabled={!data.crc_valid || undoStack.length === 0} onClick={undo}>Undo</button>
-        <button className={ui("btn btn-subtle")} disabled={!data.crc_valid || redoStack.length === 0} onClick={redo}>Redo</button>
-        <button className={ui("btn btn-subtle")} disabled={!data.crc_valid} onClick={() => fileInput.current?.click()}>Import JSON</button>
+        <button className={ui("btn btn-subtle")} disabled={!data.crc_valid || writing || undoStack.length === 0} onClick={undo}>Undo</button>
+        <button className={ui("btn btn-subtle")} disabled={!data.crc_valid || writing || redoStack.length === 0} onClick={redo}>Redo</button>
+        <button className={ui("btn btn-subtle")} disabled={!data.crc_valid || writing} onClick={() => fileInput.current?.click()}>Import JSON</button>
         <button
           className={ui("btn btn-subtle")}
+          disabled={writing}
           onClick={() => {
             setDrafts({
               fuel_correction: [...data.fuel_correction],
@@ -164,14 +195,23 @@ export function EcuReadView({ data, initialField }: Props) {
         <button className={ui("btn btn-subtle")} onClick={exportDraft}>
           Export JSON
         </button>
+        <button
+          className={ui("btn btn-primary")}
+          disabled={!data.crc_valid || !edited || writing}
+          onClick={() => void saveToEcu()}
+        >
+          {writing ? "Writing map…" : "Write map to ECU"}
+        </button>
       </div>
       {fileError && <div className={ui("connect-error")}>{fileError}</div>}
+      {writeError && <div className={ui("connect-error")} role="alert">{writeError}</div>}
       <div className={ui("read-field-tabs")} role="tablist" aria-label="ECU map data">
         {(Object.keys(mapLabels) as MapField[]).map((key) => (
           <button
             role="tab"
             aria-selected={field === key}
             className={ui("read-tab", field === key && "read-tab-active")}
+            disabled={writing}
             key={key}
             onClick={() => {
               setField(key);
@@ -214,7 +254,7 @@ export function EcuReadView({ data, initialField }: Props) {
                       step="1"
                       min={bounds[0]}
                       max={bounds[1]}
-                      readOnly={!data.crc_valid}
+                      readOnly={!data.crc_valid || writing}
                       value={values[row * data.columns + column] ?? 0}
                       onFocus={() => setSelected([row, column])}
                       onChange={(event) =>
@@ -268,7 +308,7 @@ export function EcuReadView({ data, initialField }: Props) {
         <div className={ui("stepper")}>
           <button
             aria-label="Decrease local raw value"
-            disabled={!data.crc_valid}
+            disabled={!data.crc_valid || writing}
             onClick={() =>
               updateCell(selected[0], selected[1], selectedValue - 1)
             }
@@ -278,7 +318,7 @@ export function EcuReadView({ data, initialField }: Props) {
           <b>{selectedValue}</b>
           <button
             aria-label="Increase local raw value"
-            disabled={!data.crc_valid}
+            disabled={!data.crc_valid || writing}
             onClick={() =>
               updateCell(selected[0], selected[1], selectedValue + 1)
             }

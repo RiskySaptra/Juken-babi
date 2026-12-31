@@ -41,3 +41,15 @@ export type EcuMapRead = {
   map_crc: number;
   crc_valid: boolean;
 };
+
+export type EcuMapWrite = Pick<
+  EcuMapRead,
+  "core" | "fuel_base" | "injection_timing" | "ignition_timing" | "fuel_correction" | "fuel_correction_tb"
+> & { sourceMapCrc: number };
+
+export type EcuMapWriteResult = {
+  core: number;
+  calibrationCrc: number;
+  mapCrc: number;
+  verified: boolean;
+};

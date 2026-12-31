@@ -156,7 +156,7 @@ export function WorkspaceSection({
                 </b>
               </div>
               <div className={ui("status-row")}>
-                <i className={ui("status-dot", "status-pending")} /> ECU writes <b className={ui("status-value")}>Disabled</b>
+                <i className={ui("status-dot", "status-pending")} /> Map writes <b className={ui("status-value")}>CRC checked</b>
               </div>
             </div>
           </Card>
@@ -218,8 +218,8 @@ export function WorkspaceSection({
         )}
         {readError && <div className={ui("connect-error")}>{readError}</div>}
         <div className={ui("local-warning")}>
-          Calibration edits and ECU writes are not available. This screen only
-          displays read results.
+          Calibration edits and settings writes are not available. This screen
+          only displays calibration read results.
         </div>
       </section>
     );
@@ -301,7 +301,7 @@ export function WorkspaceSection({
           <div className={ui("settings-status-list")}>
             <div><span>Transport</span><Badge variant={connected ? "success" : "secondary"}>{connected ? "Open" : "Disconnected"}</Badge></div>
             <div><span>Latest ECU read</span><b>{data ? (data.crc_valid ? "CRC verified" : "Unverified") : "Not read"}</b></div>
-            <div><span>ECU writes</span><Badge variant="secondary">Disabled</Badge></div>
+            <div><span>Settings writes</span><Badge variant="secondary">Disabled</Badge></div>
           </div>
           <p className={ui("settings-note")}>Map reads are displayed as returned. Sample map edits and preview switches remain local.</p>
         </Card>

@@ -1,6 +1,6 @@
 [package]
 name = "juken-babi"
-version = "0.1.0"
+version = "0.2.0"
 description = "Windows desktop ECU map inspection and tuning workspace"
 authors = ["Juken ECU Studio"]
 edition = "2024"
