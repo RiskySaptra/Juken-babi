@@ -1,7 +1,7 @@
 # Graph Report - Juken-babi  (2026-12-31)
 
 ## Corpus Check
-- 33 files · ~22,772 words
+- 33 files · ~22,910 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 5 file(s) not represented in the graph (top: (none) 2, .icns 1, .ico 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `e599d426`
+- Built from commit: `00415d40`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 

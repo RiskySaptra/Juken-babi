@@ -19,6 +19,7 @@ export type BluetoothDeviceInfo = {
   paired: boolean;
   connected: boolean;
   com_ports: string[];
+  port_based: boolean;
 };
 
 export type EcuMapRead = {

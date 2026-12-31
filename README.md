@@ -1,6 +1,6 @@
 # Juken ECU Studio
 
-Windows-first Tauri 2 + Rust + React application for Juken ECU map inspection and local tuning workflows. The desktop app has Overview, ECU maps, Calibration, Fuel calculator, Data logger, and Settings workspaces. Sample tables and telemetry are illustrative. CRC-verified map writes and a CRC-verified RPM limit setting write are available after a successful ECU read; other calibration and settings writes remain unavailable.
+Cross-platform Tauri 2 + Rust + React application for Juken ECU map inspection and local tuning workflows. The desktop app has Overview, ECU maps, Calibration, Fuel calculator, Data logger, and Settings workspaces. Sample tables and telemetry are illustrative. CRC-verified map writes and a CRC-verified RPM limit setting write are available after a successful ECU read; other calibration and settings writes remain unavailable. Windows and Fedora Linux build instructions are provided; macOS can be built with Tauri but has not yet been validated for release.
 
 ## Run
 
@@ -30,11 +30,11 @@ To try the packaged app, run `Juken ECU Studio_0.2.0_x64-setup.exe` from the `ns
 
 ## Physical connections
 
-- **USB serial:** install the adapter's Windows driver, connect the cable, then select its COM port in Connect ECU. The legacy app uses 57600 baud, 8 data bits, no parity, 1 stop bit as its normal default. Logger workflows also switch to 460800 baud in the legacy source. Confirm the adapter and ECU firmware settings before using either value.
-- **Bluetooth:** select the Bluetooth tab and scan for nearby/remembered classic Bluetooth devices. Select the ECU adapter; the app matches its address to Windows' RFCOMM port registration and auto-selects a unique outgoing COM port. Pair it in Windows Settings first if needed. If Windows has multiple or no matching ports, choose one manually from the listed candidates. This prototype supports classic RFCOMM serial COM ports; Bluetooth LE GATT is not implemented.
-- **ECU Wi-Fi:** join the ECU adapter's Wi-Fi network in Windows, then use Wi-Fi / TCP. The legacy app contains a default of `192.168.2.6:80`; verify this for the ECU adapter in use.
+- **USB serial:** connect the cable, install the adapter driver if your OS needs one, then select its serial port in Connect ECU (`COM` on Windows, commonly `/dev/ttyUSB*` or `/dev/ttyACM*` on Linux, and `/dev/cu.*` on macOS). The legacy app uses 57600 baud, 8 data bits, no parity, 1 stop bit as its normal default. Logger workflows also switch to 460800 baud in the legacy source. Confirm the adapter and ECU firmware settings before using either value.
+- **Bluetooth:** select the Bluetooth tab. Windows scans classic Bluetooth devices and matches each address to its RFCOMM serial port. Linux lists RFCOMM serial ports already configured by the operating system. macOS lists available serial devices as candidates because its serial-port API does not identify Bluetooth ports; choose the Bluetooth serial device after pairing it in macOS settings. Pair/connect the adapter and create or enable its serial port using the OS tools first. The app opens the selected port using the same serial transport as USB. Bluetooth LE GATT is not implemented.
+- **ECU Wi-Fi:** join the ECU adapter's Wi-Fi network using your OS, then use Wi-Fi / TCP. The legacy app contains a default of `192.168.2.6:80`; verify this for the ECU adapter in use.
 
-Opening a serial or TCP transport verifies only that Windows can open the link. The map read/write workflow then uses the legacy protocol described below.
+Opening a serial or TCP transport verifies only that the current OS can open the link. The map read/write workflow then uses the legacy protocol described below.
 
 ## Live telemetry
 

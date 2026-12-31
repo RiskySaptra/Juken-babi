@@ -160,9 +160,11 @@ export function ConnectionDialog(props: Props) {
             <label className={ui("field-label")} htmlFor="serial-port">
               {props.transport === "bluetooth"
                 ? mappedBluetoothPorts.length > 0
-                  ? "MATCHED BLUETOOTH COM PORT"
-                  : "OUTGOING BLUETOOTH COM PORT"
-                : "USB SERIAL COM PORT"}
+                  ? selectedDevice?.port_based
+                    ? "BLUETOOTH SERIAL PORT"
+                    : "MATCHED BLUETOOTH SERIAL PORT"
+                  : "BLUETOOTH SERIAL PORT"
+                : "USB SERIAL PORT"}
             </label>
             <div className={ui("port-row")}>
               <select
@@ -209,11 +211,13 @@ export function ConnectionDialog(props: Props) {
             <div className={ui("connect-help")}>
               {props.transport === "bluetooth"
                 ? mappedBluetoothPorts.length === 1
-                  ? "Matched automatically from the selected device's Bluetooth address."
+                  ? selectedDevice?.port_based
+                    ? "Using the RFCOMM serial port provided by your operating system."
+                    : "Matched automatically from the selected device's Bluetooth address."
                   : mappedBluetoothPorts.length > 1
-                    ? "Several outgoing COM ports match this device. Choose the one configured for the ECU."
-                    : "No automatic COM match found. Pair the ECU in Windows Settings, then select its outgoing port above."
-                : "Select the COM port created by your USB serial adapter."}
+                    ? "Several serial ports match this device. Choose the one configured for the ECU."
+                    : "Pair and connect the ECU adapter in your system Bluetooth settings, then select its serial port above."
+                : "Select the serial port created by your USB adapter."}
             </div>
           </>
         ) : (
@@ -285,8 +289,8 @@ function BluetoothScanPanel({
     <section className={ui("bluetooth-scan-panel")}>
       <div className={ui("bluetooth-scan-head")}>
         <div className={ui("bluetooth-scan-title")}>
-          <b>Nearby and paired devices</b>
-          <p>Classic Bluetooth scan · RFCOMM</p>
+          <b>Bluetooth adapters and serial ports</b>
+          <p>Bluetooth devices and RFCOMM serial ports</p>
         </div>
         <Button variant="secondary" size="sm" disabled={scanning} onClick={onScan}>
           {scanning ? "Scanning…" : "Scan devices"}
@@ -320,14 +324,15 @@ function BluetoothScanPanel({
       )}
       {!scanning && devices.length === 0 && (
         <div className={ui("bluetooth-empty")}>
-          Run a scan to look for classic Bluetooth devices. Pair the ECU adapter
-          in Windows before opening its COM link.
+          Scan for classic Bluetooth devices or configured RFCOMM serial ports.
+          Pair and connect the ECU adapter in your system Bluetooth settings first.
         </div>
       )}
       {error && <div className={ui("connect-error")}>{error}</div>}
       <div className={ui("bluetooth-scan-note")}>
-        A single Windows-matched COM port is selected automatically. This scan
-        does not pair devices or find Bluetooth LE devices.
+        Windows scans classic devices. Linux lists configured RFCOMM ports;
+        macOS lists serial device candidates. Pair the adapter in system
+        settings first. Bluetooth LE is not supported.
       </div>
     </section>
   );

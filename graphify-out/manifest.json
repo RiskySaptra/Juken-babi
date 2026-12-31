@@ -30,9 +30,9 @@
     "semantic_hash": "903e3c84568adc62ad97ef9b8a4a1010"
   },
   "src-tauri/src/lib.rs": {
-    "mtime": 1798699730.3753712,
-    "seen": 1798699737.0214584,
-    "ast_hash": "78ee29c83cbe11d930c80eb3e74d745d",
+    "mtime": 1798725430.6121316,
+    "seen": 1798725445.221886,
+    "ast_hash": "8fc66d0006bb042fc23d0c883b7a1ff1",
     "semantic_hash": ""
   },
   "src-tauri/src/main.rs": {
@@ -48,15 +48,15 @@
     "semantic_hash": ""
   },
   "src/App.tsx": {
-    "mtime": 1798700864.7351818,
-    "seen": 1798701007.3298764,
-    "ast_hash": "2e6e60c5bbd60924e6d49b1a0767ce8b",
+    "mtime": 1798725403.7074168,
+    "seen": 1798725445.221886,
+    "ast_hash": "d280b9555aacee7cc254bd3c12f01678",
     "semantic_hash": ""
   },
   "src/components/ConnectionDialog.tsx": {
-    "mtime": 1798700946.5447357,
-    "seen": 1798701007.3298764,
-    "ast_hash": "43b9eaceffc788cc27860bb526f518fd",
+    "mtime": 1798725438.60383,
+    "seen": 1798725445.221886,
+    "ast_hash": "b3e3be58ffa8bf99742a9ef1152e48f5",
     "semantic_hash": ""
   },
   "src/components/EcuReadView.tsx": {
@@ -138,9 +138,9 @@
     "semantic_hash": "ea7bebc824e5f67b3b9aef34cb4f9491"
   },
   "src/types.ts": {
-    "mtime": 1798699730.3911808,
-    "seen": 1798699737.0214584,
-    "ast_hash": "6daae301da44f9b2cdaf31c74c73fe20",
+    "mtime": 1798725361.4220822,
+    "seen": 1798725386.1910973,
+    "ast_hash": "f4de7b56a73a3559852a73e3893e0fdc",
     "semantic_hash": ""
   },
   "src/vite-env.d.ts": {
@@ -186,9 +186,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798724614.0575683,
-    "seen": 1798724647.7665613,
-    "ast_hash": "50543bb6a08cf94706e33327c986e74f",
+    "mtime": 1798725438.6021447,
+    "seen": 1798725445.221886,
+    "ast_hash": "82b15ff4c6752e647120338ac9cf3d6e",
     "semantic_hash": ""
   },
   "REBUILD_BRIEF.md": {

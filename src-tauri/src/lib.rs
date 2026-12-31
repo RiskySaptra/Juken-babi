@@ -91,6 +91,7 @@ struct BluetoothDeviceInfo {
     paired: bool,
     connected: bool,
     com_ports: Vec<String>,
+    port_based: bool,
 }
 
 #[cfg(windows)]
@@ -195,6 +196,7 @@ fn scan_bluetooth_devices() -> Result<Vec<BluetoothDeviceInfo>, String> {
             address,
             paired: device.fRemembered != 0 || device.fAuthenticated != 0,
             connected: device.fConnected != 0,
+            port_based: false,
         });
         device = BLUETOOTH_DEVICE_INFO::default();
         device.dwSize = std::mem::size_of::<BLUETOOTH_DEVICE_INFO>() as u32;
@@ -208,7 +210,24 @@ fn scan_bluetooth_devices() -> Result<Vec<BluetoothDeviceInfo>, String> {
 
 #[cfg(not(windows))]
 fn scan_bluetooth_devices() -> Result<Vec<BluetoothDeviceInfo>, String> {
-    Err("Bluetooth device scanning is currently supported on Windows only".into())
+    let mut devices = serialport::available_ports()
+        .map_err(|error| format!("Could not list Bluetooth serial ports: {error}"))?
+        .into_iter()
+        .filter(|port| {
+            matches!(&port.port_type, serialport::SerialPortType::BluetoothPort)
+                || cfg!(target_os = "macos")
+        })
+        .map(|port| BluetoothDeviceInfo {
+            name: port.port_name.clone(),
+            address: port.port_name.clone(),
+            paired: true,
+            connected: false,
+            com_ports: vec![port.port_name],
+            port_based: true,
+        })
+        .collect::<Vec<_>>();
+    devices.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    Ok(devices)
 }
 
 const CAL_SIZE: usize = 1012;

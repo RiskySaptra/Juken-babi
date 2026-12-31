@@ -188,8 +188,8 @@ function App() {
       if (transport !== "tcp" && !selectedPort)
         throw new Error(
           transport === "bluetooth"
-            ? "Select the outgoing Bluetooth COM port first."
-            : "Select the USB serial COM port first.",
+            ? "Select the Bluetooth serial port first."
+            : "Select the USB serial port first.",
         );
       if (transport === "bluetooth" && !selectedBluetoothAddress)
         throw new Error("Scan and select the Bluetooth ECU adapter first.");
@@ -241,10 +241,10 @@ function App() {
     try {
       const found = await invoke<BluetoothDeviceInfo[]>("scan_bluetooth");
       setBluetoothDevices(found);
-      addLog(`Bluetooth scan finished: ${found.length} classic devices found.`);
+      addLog(`Bluetooth scan finished: ${found.length} device or serial port entries found.`);
       if (found.length === 0)
         setBluetoothScanError(
-          "No classic Bluetooth devices found. Put the ECU adapter in pairing mode and scan again.",
+          "No Bluetooth ECU adapters or RFCOMM serial ports found. Pair and connect the adapter in your system Bluetooth settings, then scan again.",
         );
     } catch (error) {
       setBluetoothScanError(String(error));
