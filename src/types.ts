@@ -1,9 +1,6 @@
 export type NavItem =
   | "Overview"
-  | "Fuel map"
-  | "Ignition map"
-  | "Injector map"
-  | "Live mapping"
+  | "ECU maps"
   | "Calibration"
   | "Fuel calculator"
   | "Data logger"
@@ -40,6 +37,13 @@ export type EcuMapRead = {
   current_calibration_crc: number;
   map_crc: number;
   crc_valid: boolean;
+};
+
+export type EcuTelemetry = {
+  rpm: number;
+  throttle: number;
+  temperature: number;
+  voltage: number;
 };
 
 export type EcuMapWrite = Pick<

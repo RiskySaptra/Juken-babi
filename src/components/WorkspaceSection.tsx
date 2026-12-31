@@ -1,20 +1,18 @@
 import { ui } from "../lib/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Activity,
   ArrowRight,
   BatteryCharging,
   CheckCircle2,
   CircleHelp,
-  Droplets,
   Fuel,
   Gauge,
   SlidersHorizontal,
   Thermometer,
-  Zap,
   type LucideIcon,
 } from "lucide-react";
-import type { EcuMapRead, NavItem } from "../types";
+import type { EcuMapRead, EcuTelemetry, NavItem } from "../types";
 import { MetricCard } from "./MetricCard";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
@@ -24,6 +22,9 @@ import { LoggerWorkspace } from "./LoggerWorkspace";
 type Props = {
   section: "Overview" | "Calibration" | "Data logger" | "Settings";
   connected: boolean;
+  dummyConnected: boolean;
+  telemetry: EcuTelemetry;
+  onSaveSimulatedCalibration: (updates: Partial<EcuMapRead>) => void;
   data: EcuMapRead | null;
   readError: string;
   reading: boolean;
@@ -36,6 +37,9 @@ type Props = {
 export function WorkspaceSection({
   section,
   connected,
+  dummyConnected,
+  telemetry,
+  onSaveSimulatedCalibration,
   data,
   readError,
   reading,
@@ -44,43 +48,48 @@ export function WorkspaceSection({
   onLog,
   onNavigate,
 }: Props) {
+  const [calibrationDraft, setCalibrationDraft] = useState<Partial<EcuMapRead>>({});
+  useEffect(() => setCalibrationDraft({}), [data]);
   const [toggles, setToggles] = useState<Record<string, boolean>>({
     "Rev limiter": true,
     "Cooling fan": true,
     "Traction control": false,
     "Auto protect": true,
   });
+  useEffect(() => {
+    if (!dummyConnected) setToggles({ "Rev limiter": true, "Cooling fan": true, "Traction control": false, "Auto protect": true });
+  }, [dummyConnected]);
 
   if (section === "Overview")
     return (
       <>
-        <section className={ui("metric-grid")}>
+        <section className={ui("metric-grid")} aria-label="Engine telemetry">
           <MetricCard
             label="Engine speed"
-            value="2,840"
+            value={dummyConnected ? Math.round(telemetry.rpm).toLocaleString() : "N/A"}
             unit="RPM"
-            change="DEMO DATA"
+            change={dummyConnected ? "SIMULATED / LIVE" : connected ? "TELEMETRY UNAVAILABLE" : "CONNECT TO VIEW"}
             icon={Gauge}
           />
           <MetricCard
             label="Throttle position"
-            value="32.4"
+            value={dummyConnected ? telemetry.throttle.toFixed(1) : "N/A"}
             unit="%"
-            change="DEMO DATA"
+            change={dummyConnected ? "SIMULATED / LIVE" : connected ? "TELEMETRY UNAVAILABLE" : "CONNECT TO VIEW"}
             icon={Activity}
           />
           <MetricCard
             label="Engine temperature"
-            value="78"
+            value={dummyConnected ? telemetry.temperature.toFixed(1) : "N/A"}
             unit="°C"
-            change="DEMO DATA"
+            change={dummyConnected ? "SIMULATED / LIVE" : connected ? "TELEMETRY UNAVAILABLE" : "CONNECT TO VIEW"}
             icon={Thermometer}
           />
           <MetricCard
             label="Battery voltage"
-            value="13.8"
+            value={dummyConnected ? telemetry.voltage.toFixed(2) : "N/A"}
             unit="V"
-            change="DEMO DATA"
+            change={dummyConnected ? "SIMULATED / LIVE" : connected ? "TELEMETRY UNAVAILABLE" : "CONNECT TO VIEW"}
             icon={BatteryCharging}
           />
         </section>
@@ -92,44 +101,48 @@ export function WorkspaceSection({
                 <h2 className={ui("panel-title")}>Connection overview</h2>
               </div>
               <Badge variant={connected ? "success" : "secondary"}>
-                {connected ? "Connected" : "Offline"}
+                {connected ? dummyConnected ? "SIMULATOR ONLINE" : "TRANSPORT OPEN" : "OFFLINE"}
               </Badge>
             </div>
             <p className={ui("feature-description")}>
               {connected
-                ? "Transport is open. Use Read ECU from a map page to request data."
-                : "Connect through a USB serial adapter, paired Bluetooth COM port, or ECU Wi-Fi TCP adapter."}
+                ? dummyConnected
+                  ? "The simulator is active. Telemetry is simulated, and map reads and writes stay within this session."
+                  : data
+                    ? `Transport is open. Map ${data.core} is loaded; ${data.crc_valid ? "its source CRC is verified" : "its source CRC needs review"}.`
+                    : "Transport is open. Read a map to load ECU data into this workspace."
+                : "Connect an ECU to read map data. Live telemetry is available in the simulator session."}
             </p>
-            <Button
-              variant={connected ? "secondary" : "default"}
-              onClick={onConnect}
-            >
-              {connected ? "Connection settings" : "Set up connection"}
-            </Button>
+            <div className={ui("overview-actions")}>
+              {!connected ? (
+                <Button onClick={onConnect}>Set up connection</Button>
+              ) : (
+                <>
+                  <Button disabled={reading} onClick={onRead}>{reading ? "Reading ECU..." : data ? "Read map again" : "Read ECU map"}</Button>
+                  <Button variant="secondary" onClick={onConnect}>Connection settings</Button>
+                </>
+              )}
+            </div>
+            {readError && <div className={ui("connect-error")} role="alert">{readError}</div>}
+            {connected && (
+              <div className={ui("status-checks")}>
+                <div className={ui("status-row")}><i className={ui("status-dot")} /> Session mode <b className={ui("status-value")}>{dummyConnected ? "Simulator" : "Hardware"}</b></div>
+                <div className={ui("status-row")}><i className={ui("status-dot", !data && "status-pending")} /> Map data <b className={ui("status-value")}>{data ? `Map ${data.core} loaded` : "Not read"}</b></div>
+                <div className={ui("status-row")}><i className={ui("status-dot", data && !data.crc_valid && "status-pending")} /> Source CRC <b className={ui("status-value")}>{data ? data.crc_valid ? "Verified" : "Unverified" : "Waiting for map read"}</b></div>
+              </div>
+            )}
           </Card>
           <Card className={ui("panel overview-panel")}>
             <div>
-              <div className={ui("eyebrow")}>MAP WORKSPACES</div>
-              <h2 className={ui("panel-title")}>Jump back in</h2>
+              <div className={ui("eyebrow")}>WORKSPACES</div>
+              <h2 className={ui("panel-title")}>Choose a workspace</h2>
             </div>
             <div className={ui("shortcut-list")}>
               <Shortcut
-                title="Fuel map"
-                detail="Fuel correction and base fuel"
+                title="ECU maps"
+                detail="Base fuel, correction, injector and ignition"
                 icon={Fuel}
-                onClick={() => onNavigate("Fuel map")}
-              />
-              <Shortcut
-                title="Ignition map"
-                detail="Spark timing table"
-                icon={Zap}
-                onClick={() => onNavigate("Ignition map")}
-              />
-              <Shortcut
-                title="Injector map"
-                detail="Injection timing table"
-                icon={Droplets}
-                onClick={() => onNavigate("Injector map")}
+                onClick={() => onNavigate("ECU maps")}
               />
               <Shortcut
                 title="Calibration"
@@ -137,27 +150,12 @@ export function WorkspaceSection({
                 icon={SlidersHorizontal}
                 onClick={() => onNavigate("Calibration")}
               />
-            </div>
-          </Card>
-          <Card className={ui("panel overview-panel")}>
-            <div className={ui("eyebrow")}>SESSION STATUS</div>
-            <div className={ui("status-checks")}>
-              <div className={ui("status-row")}>
-                <i className={ui("status-dot")} /> Transport link <b className={ui("status-value")}>{connected ? "Open" : "Offline"}</b>
-              </div>
-              <div className={ui("status-row")}>
-                <i className={ui("status-dot", !data?.crc_valid && "status-pending")} /> ECU map read{" "}
-                <b className={ui("status-value")}>
-                  {data
-                    ? data.crc_valid
-                      ? "CRC verified"
-                      : "Unverified"
-                    : "Not read"}
-                </b>
-              </div>
-              <div className={ui("status-row")}>
-                <i className={ui("status-dot", "status-pending")} /> Map writes <b className={ui("status-value")}>CRC checked</b>
-              </div>
+              <Shortcut
+                title="Data logger"
+                detail="Import and review engine logs"
+                icon={Gauge}
+                onClick={() => onNavigate("Data logger")}
+              />
             </div>
           </Card>
         </div>
@@ -169,7 +167,7 @@ export function WorkspaceSection({
       <section className={ui("panel calibration-panel")}>
         <div className={ui("panel-heading")}>
           <div>
-            <div className={ui("eyebrow")}>CALIBRATION · READ ONLY</div>
+            <div className={ui("eyebrow")}>{dummyConnected ? "SIMULATED ECU CALIBRATION" : "CALIBRATION · READ ONLY"}</div>
             <h2 className={ui("panel-title")}>Start and warm-up calibration</h2>
           </div>
           <Badge variant={data?.crc_valid ? "success" : data ? "destructive" : "secondary"}>
@@ -197,14 +195,25 @@ export function WorkspaceSection({
                 <h3>Calibration arrays</h3>
                 <p>Values are shown in ECU order, starting at index 1.</p>
               </div>
-              <span><CheckCircle2 aria-hidden="true" /> Read only</span>
+              <span><CheckCircle2 aria-hidden="true" /> {dummyConnected ? "Simulation" : "Read only"}</span>
             </div>
             <div className={ui("warmup-read-grid")}>
-              <CalibrationValues label="Start fuel" values={data.fuel_start} />
-              <CalibrationValues label="Warm-up axis" values={data.warmup_axis} />
-              <CalibrationValues label="Warm-up fuel" values={data.warmup_fuel} />
-              <CalibrationValues label="Warm-up spark" values={data.warmup_spark} />
+              {(["fuel_start", "warmup_axis", "warmup_fuel", "warmup_spark"] as const).map((key) => (
+                <CalibrationValues
+                  key={key}
+                  label={{ fuel_start: "Start fuel", warmup_axis: "Warm-up axis", warmup_fuel: "Warm-up fuel", warmup_spark: "Warm-up spark" }[key]}
+                  values={calibrationDraft[key] ?? data[key]}
+                  editable={dummyConnected}
+                  onChange={(values) => setCalibrationDraft((current) => ({ ...current, [key]: values }))}
+                />
+              ))}
             </div>
+            {dummyConnected && Object.keys(calibrationDraft).length > 0 && (
+              <div className={ui("settings-actions")}>
+                <span>Changes apply to this simulated ECU session.</span>
+                <Button size="sm" onClick={() => { onSaveSimulatedCalibration(calibrationDraft); setCalibrationDraft({}); }}>Write calibration</Button>
+              </div>
+            )}
           </>
         ) : (
           <div className={ui("empty-read")}>
@@ -217,10 +226,7 @@ export function WorkspaceSection({
           </div>
         )}
         {readError && <div className={ui("connect-error")}>{readError}</div>}
-        <div className={ui("local-warning")}>
-          Calibration edits and settings writes are not available. This screen
-          only displays calibration read results.
-        </div>
+        {!dummyConnected && <div className={ui("local-warning")}>Calibration edits are unavailable for hardware connections in this build.</div>}
       </section>
     );
 
@@ -230,13 +236,13 @@ export function WorkspaceSection({
       <Card className={ui("panel settings-panel")}>
         <div className={ui("panel-heading")}>
           <div>
-            <div className={ui("eyebrow")}>LOCAL PREVIEW</div>
+            <div className={ui("eyebrow")}>{dummyConnected ? "SIMULATED ECU" : "LOCAL PREVIEW"}</div>
             <h2 className={ui("panel-title")}>ECU behavior controls</h2>
           </div>
-          <Badge variant="secondary">Not sent to ECU</Badge>
+          <Badge variant={dummyConnected ? "success" : "secondary"}>{dummyConnected ? "Simulated" : "Not sent to ECU"}</Badge>
         </div>
         <p className={ui("feature-description")}>
-          These switches show a local settings layout only. They do not change the connected ECU.
+          {dummyConnected ? "Switches update the active simulated ECU session." : "These switches are a local preview and do not change connected hardware."}
         </p>
         <div className={ui("settings-group-label")}>Sample configuration</div>
         {Object.entries(toggles).map(([name, enabled]) => (
@@ -257,7 +263,7 @@ export function WorkspaceSection({
               className={ui("toggle", enabled && "toggle-on")}
               role="switch"
               aria-checked={enabled}
-              aria-label={`Preview ${name}`}
+              aria-label={`${dummyConnected ? "Simulate" : "Preview"} ${name}`}
               onClick={() => setToggles((current) => ({ ...current, [name]: !current[name] }))}
             >
               <i className={ui("toggle-knob", enabled && "toggle-knob-on")} />
@@ -268,7 +274,7 @@ export function WorkspaceSection({
           </div>
         ))}
         <div className={ui("settings-actions")}>
-          <span>Changes are temporary and stay in this preview.</span>
+          <span>{dummyConnected ? "Changes stay in this simulated ECU session." : "Changes stay in this preview."}</span>
           <Button variant="outline" size="sm" onClick={() => setToggles({
             "Rev limiter": true,
             "Cooling fan": true,
@@ -301,9 +307,9 @@ export function WorkspaceSection({
           <div className={ui("settings-status-list")}>
             <div><span>Transport</span><Badge variant={connected ? "success" : "secondary"}>{connected ? "Open" : "Disconnected"}</Badge></div>
             <div><span>Latest ECU read</span><b>{data ? (data.crc_valid ? "CRC verified" : "Unverified") : "Not read"}</b></div>
-            <div><span>Settings writes</span><Badge variant="secondary">Disabled</Badge></div>
+            <div><span>Settings writes</span><Badge variant={dummyConnected ? "success" : "secondary"}>{dummyConnected ? "Simulated" : "Preview only"}</Badge></div>
           </div>
-          <p className={ui("settings-note")}>Map reads are displayed as returned. Sample map edits and preview switches remain local.</p>
+          <p className={ui("settings-note")}>{dummyConnected ? "Map, calibration, and settings changes are simulated and reset when the session ends." : "Map reads are displayed as returned. Sample map edits and preview switches remain local."}</p>
         </Card>
       </div>
     </div>
@@ -336,22 +342,26 @@ function Shortcut({
 function CalibrationValues({
   label,
   values,
+  editable,
+  onChange,
 }: {
   label: string;
   values: number[];
+  editable: boolean;
+  onChange: (values: number[]) => void;
 }) {
   return (
     <section className={ui("calibration-array")}>
       <div className={ui("calibration-array-heading")}>
         <h4>{label}</h4>
-        <span>RAW</span>
+        <span>{editable ? "EDITABLE" : "RAW"}</span>
       </div>
       <div className={ui("warmup-values")}>
         {values.map((value, index) => (
-          <span className={ui("warmup-value")} key={index}>
+          <label className={ui("warmup-value")} key={index}>
             <small className={ui("warmup-index")}>{index + 1}</small>
-            {value}
-          </span>
+            {editable ? <input className={ui("warmup-input")} type="number" value={value} onChange={(event) => onChange(values.map((item, itemIndex) => itemIndex === index ? Number(event.target.value) : item))} /> : value}
+          </label>
         ))}
       </div>
     </section>

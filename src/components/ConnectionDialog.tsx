@@ -14,6 +14,7 @@ type Props = {
   tcpPort: string;
   error: string;
   desktop: boolean;
+  devMode: boolean;
   bluetoothDevices: BluetoothDeviceInfo[];
   selectedBluetoothAddress: string;
   scanningBluetooth: boolean;
@@ -28,6 +29,7 @@ type Props = {
   onRefresh: () => void;
   onClose: () => void;
   onConnect: () => void;
+  onConnectDummy: () => void;
 };
 
 export function ConnectionDialog(props: Props) {
@@ -209,6 +211,11 @@ export function ConnectionDialog(props: Props) {
         )}
         {props.error && <div className={ui("connect-error")}>{props.error}</div>}
         <div className={ui("modal-actions")}>
+          {props.devMode && (
+            <Button variant="secondary" onClick={props.onConnectDummy}>
+              Connect dummy ECU
+            </Button>
+          )}
           <Button variant="secondary" onClick={props.onClose}>
             Cancel
           </Button>

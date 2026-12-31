@@ -48,21 +48,21 @@
     "semantic_hash": ""
   },
   "src/App.tsx": {
-    "mtime": 1798692974.994448,
-    "seen": 1798693146.2453022,
-    "ast_hash": "2440da020fc6bab0d85255375dc60edc",
+    "mtime": 1798695299.782807,
+    "seen": 1798695360.1248977,
+    "ast_hash": "0a4f959cd92fe34a16d8d05d9328edec",
     "semantic_hash": ""
   },
   "src/components/ConnectionDialog.tsx": {
-    "mtime": 1798689534.477612,
-    "seen": 1798690396.1542559,
-    "ast_hash": "41b63245d3c92928b9d9780cc44f2fc9",
-    "semantic_hash": "41b63245d3c92928b9d9780cc44f2fc9"
+    "mtime": 1798693271.2535243,
+    "seen": 1798693279.9257681,
+    "ast_hash": "8094609d4d0861b5f8c36e62b0d5dde9",
+    "semantic_hash": ""
   },
   "src/components/EcuReadView.tsx": {
-    "mtime": 1798692948.3000927,
-    "seen": 1798693146.2453022,
-    "ast_hash": "76ce3022850b82e732d2a4d6d07c17f7",
+    "mtime": 1798695040.2227693,
+    "seen": 1798695053.4557962,
+    "ast_hash": "1c0766fd66f1138561fbf3ebb8cbf790",
     "semantic_hash": ""
   },
   "src/components/FuelUsagePage.tsx": {
@@ -72,9 +72,9 @@
     "semantic_hash": "69077e60d89fc3869d9a231faf785c28"
   },
   "src/components/MapWorkspace.tsx": {
-    "mtime": 1798692974.994448,
-    "seen": 1798693146.2453022,
-    "ast_hash": "25d330943720803ded809678132717c7",
+    "mtime": 1798695030.8357,
+    "seen": 1798695053.4557962,
+    "ast_hash": "0388a8ee43ded9ad1a5699170ce323ab",
     "semantic_hash": ""
   },
   "src/components/MetricCard.tsx": {
@@ -84,9 +84,9 @@
     "semantic_hash": "47062f73cc1c639b513c3167fcd2bd0e"
   },
   "src/components/WorkspaceSection.tsx": {
-    "mtime": 1798692865.5291128,
-    "seen": 1798693146.2453022,
-    "ast_hash": "503dc5f6e71af2881af559fcfed846cd",
+    "mtime": 1798695248.9928665,
+    "seen": 1798695360.1248977,
+    "ast_hash": "9182bd81daf2c266d45b0365d180f4b7",
     "semantic_hash": ""
   },
   "src/components/ui/badge.tsx": {
@@ -120,9 +120,9 @@
     "semantic_hash": "0886aa887834a4f2d9ed50a80be0a656"
   },
   "src/lib/ui.ts": {
-    "mtime": 1798691937.1258018,
-    "seen": 1798692206.1201227,
-    "ast_hash": "513a30a3f909f3762cfade5edb5c73e8",
+    "mtime": 1798695325.8924806,
+    "seen": 1798695360.1248977,
+    "ast_hash": "9cc300ed06cfe15c75090ca6733dfc2f",
     "semantic_hash": ""
   },
   "src/lib/utils.ts": {
@@ -138,9 +138,9 @@
     "semantic_hash": "ea7bebc824e5f67b3b9aef34cb4f9491"
   },
   "src/types.ts": {
-    "mtime": 1798692680.1938643,
-    "seen": 1798693146.2453022,
-    "ast_hash": "9036313f964a75854519500088b4b0d6",
+    "mtime": 1798695301.82434,
+    "seen": 1798695360.1248977,
+    "ast_hash": "a888770ece4a6e54cdaff46f04218d0a",
     "semantic_hash": ""
   },
   "src/vite-env.d.ts": {
@@ -186,9 +186,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1798692974.994448,
-    "seen": 1798693146.2453022,
-    "ast_hash": "9227dd48b591e962f338d12256bad338",
+    "mtime": 1798695339.3567007,
+    "seen": 1798695360.1248977,
+    "ast_hash": "dfc16a105f78fbca767a309ba975dbc4",
     "semantic_hash": ""
   },
   "REBUILD_BRIEF.md": {
@@ -303,12 +303,6 @@
     "mtime": 1798629580.1237118,
     "seen": 1798691222.6041367,
     "ast_hash": "f0402b67b6ce880f65666bb49e841696",
-    "semantic_hash": ""
-  },
-  "src/components/LiveMappingPage.tsx": {
-    "mtime": 1798691583.687613,
-    "seen": 1798691689.0550308,
-    "ast_hash": "3f778eeda5d33ec0fd0a209279dd9a4f",
     "semantic_hash": ""
   }
 }

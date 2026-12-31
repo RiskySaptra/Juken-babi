@@ -1,6 +1,6 @@
 import { ui } from "../lib/ui";
-import { useEffect, useRef, useState } from "react";
-import type { EcuMapRead, EcuMapWrite, MapField } from "../types";
+import { useEffect, useState } from "react";
+import type { EcuMapRead, EcuMapWrite, EcuTelemetry, MapField } from "../types";
 
 const mapLabels: Record<MapField, string> = {
   fuel_correction: "Fuel correction",
@@ -9,15 +9,26 @@ const mapLabels: Record<MapField, string> = {
   injection_timing: "Injector timing",
   fuel_correction_tb: "Correction TB",
 };
+const visibleFields: MapField[] = ["fuel_base", "fuel_correction", "injection_timing", "ignition_timing"];
+const loadAxis = [0, 2, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 85, 90, 95, 100];
+type EditSnapshot = { field: MapField; values: number[] };
+const boundsFor = (target: MapField): [number, number] =>
+  target === "fuel_correction" || target === "fuel_correction_tb"
+    ? [-128, 127]
+    : target === "fuel_base"
+      ? [-32768, 32767]
+      : [0, 65535];
 
 type Props = {
   data: EcuMapRead;
   initialField: MapField;
+  simulated: boolean;
+  telemetry: EcuTelemetry;
   writing: boolean;
   onWrite: (draft: EcuMapWrite) => Promise<void>;
 };
 
-export function EcuReadView({ data, initialField, writing, onWrite }: Props) {
+export function EcuReadView({ data, initialField, simulated, telemetry, writing, onWrite }: Props) {
   const [field, setField] = useState<MapField>(initialField);
   useEffect(() => setField(initialField), [initialField]);
   const [drafts, setDrafts] = useState<Record<MapField, number[]>>(() => ({
@@ -29,48 +40,54 @@ export function EcuReadView({ data, initialField, writing, onWrite }: Props) {
   }));
   const [selected, setSelected] = useState<[number, number]>([10, 30]);
   const [edited, setEdited] = useState(false);
-  const [undoStack, setUndoStack] = useState<number[][]>([]);
-  const [redoStack, setRedoStack] = useState<number[][]>([]);
+  const [undoStack, setUndoStack] = useState<EditSnapshot[]>([]);
+  const [redoStack, setRedoStack] = useState<EditSnapshot[]>([]);
   const [fileError, setFileError] = useState("");
   const [writeError, setWriteError] = useState("");
-  const cellInputs = useRef<Array<Array<HTMLInputElement | null>>>([]);
-  const fileInput = useRef<HTMLInputElement>(null);
+  const [fileInput, setFileInput] = useState<HTMLInputElement | null>(null);
   const values = drafts[field];
+  const selectedFieldLabel = mapLabels[field];
   const selectedValue = values[selected[0] * data.columns + selected[1]] ?? 0;
-  const bounds =
-    field === "fuel_correction" || field === "fuel_correction_tb"
-      ? [-128, 127]
-      : field === "fuel_base"
-        ? [-32768, 32767]
-        : [0, 65535];
-  const updateCell = (row: number, column: number, value: number) => {
+  const minValue = Math.min(...values);
+  const maxValue = Math.max(...values);
+  const averageValue = values.reduce((total, value) => total + value, 0) / Math.max(values.length, 1);
+  const bounds = boundsFor(field);
+  const liveColumn = Math.max(0, Math.min(data.columns - 1, Math.round((telemetry.rpm - 1500) / 250)));
+  const liveRow = loadAxis.slice(0, data.rows).reduce((nearest, load, index, axis) =>
+    Math.abs(load - telemetry.throttle) < Math.abs(axis[nearest] - telemetry.throttle) ? index : nearest, 0);
+  const updateCell = (targetField: MapField, row: number, column: number, value: number) => {
     if (!data.crc_valid || writing) return;
+    const targetValues = drafts[targetField];
+    const targetBounds = boundsFor(targetField);
     const bounded = Math.max(
-      bounds[0],
-      Math.min(bounds[1], Number.isFinite(value) ? Math.trunc(value) : 0),
+      targetBounds[0],
+      Math.min(targetBounds[1], Number.isFinite(value) ? Math.trunc(value) : 0),
     );
-    setUndoStack((stack) => [...stack.slice(-49), [...values]]);
+    setUndoStack((stack) => [...stack.slice(-49), { field: targetField, values: [...targetValues] }]);
     setRedoStack([]);
-    const next = [...values];
+    const next = [...targetValues];
     next[row * data.columns + column] = bounded;
-    setDrafts((current) => ({ ...current, [field]: next }));
+    setDrafts((current) => ({ ...current, [targetField]: next }));
+    setField(targetField);
     setSelected([row, column]);
     setEdited(true);
   };
   const undo = () => {
     const previous = undoStack[undoStack.length - 1];
     if (!previous || writing) return;
-    setRedoStack((stack) => [...stack, [...values]]);
+    setRedoStack((stack) => [...stack, { field: previous.field, values: [...drafts[previous.field]] }]);
     setUndoStack((stack) => stack.slice(0, -1));
-    setDrafts((current) => ({ ...current, [field]: previous }));
+    setDrafts((current) => ({ ...current, [previous.field]: previous.values }));
+    setField(previous.field);
     setEdited(true);
   };
   const redo = () => {
     const next = redoStack[redoStack.length - 1];
     if (!next || writing) return;
-    setUndoStack((stack) => [...stack, [...values]]);
+    setUndoStack((stack) => [...stack, { field: next.field, values: [...drafts[next.field]] }]);
     setRedoStack((stack) => stack.slice(0, -1));
-    setDrafts((current) => ({ ...current, [field]: next }));
+    setDrafts((current) => ({ ...current, [next.field]: next.values }));
+    setField(next.field);
     setEdited(true);
   };
   const importDraft = async (file?: File) => {
@@ -87,14 +104,14 @@ export function EcuReadView({ data, initialField, writing, onWrite }: Props) {
         throw new Error("Draft values are invalid or outside this field's supported range.");
       }
       if (!data.crc_valid) throw new Error("Draft editing requires a verified source CRC.");
-      setUndoStack((stack) => [...stack, [...values]]);
+      setUndoStack((stack) => [...stack, { field, values: [...values] }]);
       setRedoStack([]);
       setDrafts((current) => ({ ...current, [field]: draft.rawValues as number[] }));
       setEdited(true);
     } catch (error) {
       setFileError(error instanceof Error ? error.message : String(error));
     } finally {
-      if (fileInput.current) fileInput.current.value = "";
+      if (fileInput) fileInput.value = "";
     }
   };
   const exportDraft = () => {
@@ -123,7 +140,9 @@ export function EcuReadView({ data, initialField, writing, onWrite }: Props) {
   const saveToEcu = async () => {
     if (!data.crc_valid || !edited || writing) return;
     const confirmed = window.confirm(
-      `Write the complete map ${data.core} to the connected ECU?\n\nThis sends all five map tables using the legacy map transfer and verifies the ECU CRC afterward. Keep the engine off and power stable. Continue only if this ECU and map ID are correct.`,
+      simulated
+        ? `Write all map tables for map ${data.core} to the simulated ECU session?`
+        : `Write the complete map ${data.core} to the connected ECU?\n\nThis sends all five map tables using the legacy map transfer and verifies the ECU CRC afterward. Keep the engine off and power stable. Continue only if this ECU and map ID are correct.`,
     );
     if (!confirmed) return;
     setWriteError("");
@@ -156,16 +175,23 @@ export function EcuReadView({ data, initialField, writing, onWrite }: Props) {
         </span>
       </div>
       <p className={ui("feature-description")}>
-        Raw values, arranged as 21 rows × 61 columns. Click a cell to make a
-        local draft edit. Axis labels and engineering units need validation for
-        this ECU model.
+        Select a table to inspect or edit its raw values. Rows show load and columns show RPM; engineering units still need validation for this ECU model.
       </p>
+      <div className={ui("map-summary-grid")}>
+        <div className={ui("map-summary-card")}><span>TABLE SIZE</span><b>{data.rows} × {data.columns}</b><small>{values.length.toLocaleString()} raw values</small></div>
+        <div className={ui("map-summary-card")}><span>RAW RANGE</span><b>{minValue} – {maxValue}</b><small>Minimum to maximum</small></div>
+        <div className={ui("map-summary-card")}><span>AVERAGE</span><b>{averageValue.toFixed(1)}</b><small>Across {selectedFieldLabel.toLowerCase()}</small></div>
+        <div className={ui("map-summary-card")}><span>EDIT STATUS</span><b>{edited ? "Draft changed" : "Matches read"}</b><small>{data.crc_valid ? "CRC verified" : "Editing locked"}</small></div>
+      </div>
+      <div className={ui("map-field-tabs")} role="tablist" aria-label="ECU map tables">
+        {visibleFields.map((mapField) => <button key={mapField} role="tab" aria-selected={field === mapField} className={ui("map-field-tab", field === mapField && "map-field-tab-active")} onClick={() => setField(mapField)}>{mapLabels[mapField]}<small>{drafts[mapField].length} cells</small></button>)}
+      </div>
       <div className={ui("draft-toolbar")}>
         <span className={ui("draft-state", edited ? "draft-changed" : "draft-clean")}>
           {edited ? "LOCAL DRAFT HAS CHANGES" : "ECU MAP SNAPSHOT"}
         </span>
         <input
-          ref={fileInput}
+          ref={setFileInput}
           type="file"
           accept="application/json,.json"
           hidden
@@ -173,10 +199,10 @@ export function EcuReadView({ data, initialField, writing, onWrite }: Props) {
         />
         <button className={ui("btn btn-subtle")} disabled={!data.crc_valid || writing || undoStack.length === 0} onClick={undo}>Undo</button>
         <button className={ui("btn btn-subtle")} disabled={!data.crc_valid || writing || redoStack.length === 0} onClick={redo}>Redo</button>
-        <button className={ui("btn btn-subtle")} disabled={!data.crc_valid || writing} onClick={() => fileInput.current?.click()}>Import JSON</button>
+        <button className={ui("btn btn-subtle")} disabled={!data.crc_valid || writing} onClick={() => fileInput?.click()}>Import JSON</button>
         <button
           className={ui("btn btn-subtle")}
-          disabled={writing}
+          disabled={!edited || writing}
           onClick={() => {
             setDrafts({
               fuel_correction: [...data.fuel_correction],
@@ -190,7 +216,7 @@ export function EcuReadView({ data, initialField, writing, onWrite }: Props) {
             setEdited(false);
           }}
         >
-          Reset local edits
+          Discard edits
         </button>
         <button className={ui("btn btn-subtle")} onClick={exportDraft}>
           Export JSON
@@ -205,104 +231,31 @@ export function EcuReadView({ data, initialField, writing, onWrite }: Props) {
       </div>
       {fileError && <div className={ui("connect-error")}>{fileError}</div>}
       {writeError && <div className={ui("connect-error")} role="alert">{writeError}</div>}
-      <div className={ui("read-field-tabs")} role="tablist" aria-label="ECU map data">
-        {(Object.keys(mapLabels) as MapField[]).map((key) => (
-          <button
-            role="tab"
-            aria-selected={field === key}
-            className={ui("read-tab", field === key && "read-tab-active")}
-            disabled={writing}
-            key={key}
-            onClick={() => {
-              setField(key);
-              setUndoStack([]);
-              setRedoStack([]);
-              setFileError("");
-            }}
-          >
-            {mapLabels[key]}
-          </button>
-        ))}
-      </div>
-      <div className={ui("read-map-scroll")}>
-        <table className={ui("read-map-table")}>
-          <thead>
-            <tr>
-              <th>ROW / COL</th>
-              {Array.from({ length: data.columns }, (_, index) => (
-                <th key={index}>{index}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {Array.from({ length: data.rows }, (_, row) => (
-              <tr key={row}>
-                <th>{row}</th>
-                {Array.from({ length: data.columns }, (_, column) => (
-                  <td
-                    key={column}
-                    className={ui("read-cell", selected[0] === row && selected[1] === column && "read-cell-selected")}
-                  >
-                    <input
-                      ref={(element) => {
-                        if (!cellInputs.current[row])
-                          cellInputs.current[row] = [];
-                        cellInputs.current[row][column] = element;
-                      }}
-                      aria-label={`${mapLabels[field]}, row ${row + 1}, column ${column + 1}`}
-                      type="number"
-                      step="1"
-                      min={bounds[0]}
-                      max={bounds[1]}
-                      readOnly={!data.crc_valid || writing}
-                      value={values[row * data.columns + column] ?? 0}
-                      onFocus={() => setSelected([row, column])}
-                      onChange={(event) =>
-                        updateCell(row, column, Number(event.target.value))
-                      }
-                      onKeyDown={(event) => {
-                        if (!event.key.startsWith("Arrow")) return;
-                        event.preventDefault();
-                        const nextRow = Math.max(
-                          0,
-                          Math.min(
-                            data.rows - 1,
-                            row +
-                              (event.key === "ArrowDown"
-                                ? 1
-                                : event.key === "ArrowUp"
-                                  ? -1
-                                  : 0),
-                          ),
-                        );
-                        const nextColumn = Math.max(
-                          0,
-                          Math.min(
-                            data.columns - 1,
-                            column +
-                              (event.key === "ArrowRight"
-                                ? 1
-                                : event.key === "ArrowLeft"
-                                  ? -1
-                                  : 0),
-                          ),
-                        );
-                        setSelected([nextRow, nextColumn]);
-                        cellInputs.current[nextRow]?.[nextColumn]?.focus();
-                      }}
-                    />
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <section className={ui("legacy-map-panel")}>
+              <div className={ui("legacy-map-heading")}>
+                <span>{mapLabels[field].toUpperCase()} · MAP {data.core}</span>
+                {simulated ? <span className={ui("live-cell-status")}><i className={ui("live-cell-dot")} /> LIVE POSITION · {Math.round(telemetry.rpm)} RPM · {Math.round(telemetry.throttle)}% TPS</span> : <span>{data.crc_valid ? "CRC OK" : "CRC ERROR"}</span>}
+              </div>
+              <div className={ui("legacy-map-scroll")}>
+                <table className={ui("legacy-map-table")}>
+                  <thead><tr><th>LOAD</th>{Array.from({ length: data.columns }, (_, column) => <th key={column}>{1500 + column * 250}</th>)}</tr></thead>
+                  <tbody>{Array.from({ length: data.rows }, (_, row) => <tr key={row}>
+                    <th>{loadAxis[row] ?? `${row * 5}%`}{typeof loadAxis[row] === "number" ? "%" : ""}</th>
+                    {Array.from({ length: data.columns }, (_, column) => {
+                      const liveCell = simulated && row === liveRow && column === liveColumn;
+                      const selectedCell = selected[0] === row && selected[1] === column;
+                      return <td key={column} className={ui("ecu-map-cell", liveCell && "ecu-map-cell-live", selectedCell && "ecu-map-cell-selected")}>
+                      <input aria-label={`${mapLabels[field]}, ${loadAxis[row] ?? row * 5}% load at ${1500 + column * 250} RPM${liveCell ? ", current simulated telemetry position" : ""}`} type="number" step="1" min={bounds[0]} max={bounds[1]} readOnly={!data.crc_valid || writing} value={values[row * data.columns + column] ?? 0} onFocus={() => setSelected([row, column])} onChange={(event) => updateCell(field, row, column, Number(event.target.value))} />
+                    </td>;})}
+                  </tr>)}</tbody>
+                </table>
+              </div>
+      </section>
       <div className={ui("read-selected-row")}>
         <div>
-          <div className={ui("eyebrow")}>SELECTED CELL · RAW</div>
+          <div className={ui("eyebrow")}>SELECTED CELL · {selectedFieldLabel.toUpperCase()}</div>
           <b className={ui("read-selected-title")}>
-            Row {selected[0]} / Column {selected[1]}
+            {loadAxis[selected[0]] ?? selected[0] * 5}% load · {1500 + selected[1] * 250} RPM
           </b>
         </div>
         <div className={ui("stepper")}>
@@ -310,7 +263,7 @@ export function EcuReadView({ data, initialField, writing, onWrite }: Props) {
             aria-label="Decrease local raw value"
             disabled={!data.crc_valid || writing}
             onClick={() =>
-              updateCell(selected[0], selected[1], selectedValue - 1)
+              updateCell(field, selected[0], selected[1], selectedValue - 1)
             }
           >
             −
@@ -320,7 +273,7 @@ export function EcuReadView({ data, initialField, writing, onWrite }: Props) {
             aria-label="Increase local raw value"
             disabled={!data.crc_valid || writing}
             onClick={() =>
-              updateCell(selected[0], selected[1], selectedValue + 1)
+              updateCell(field, selected[0], selected[1], selectedValue + 1)
             }
           >
             +
@@ -328,58 +281,14 @@ export function EcuReadView({ data, initialField, writing, onWrite }: Props) {
         </div>
         <span className={ui("read-selected-note")}>
           {data.crc_valid
-            ? "Local draft only; no ECU write is sent."
+            ? simulated ? "Writes apply to the simulated ECU session." : "Edits remain local until a verified map write."
             : "CRC must pass before local edits are enabled."}
         </span>
       </div>
-      <div className={ui("warmup-read-grid")}>
-        <CalibrationValues label="START FUEL · RAW" values={data.fuel_start} />
-        <CalibrationValues
-          label="WARM-UP AXIS · RAW"
-          values={data.warmup_axis}
-        />
-        <CalibrationValues
-          label="FUEL WARM-UP · RAW"
-          values={data.warmup_fuel}
-        />
-        <CalibrationValues
-          label="SPARK WARM-UP · RAW"
-          values={data.warmup_spark}
-        />
-      </div>
       <div className={ui("crc-values")}>
-        CAL CRC{" "}
-        <b>
-          {data.current_calibration_crc
-            .toString(16)
-            .toUpperCase()
-            .padStart(8, "0")}
-        </b>
-        <span /> MAP CRC{" "}
-        <b>{data.map_crc.toString(16).toUpperCase().padStart(8, "0")}</b>
+        MAP CRC <b>{data.map_crc.toString(16).toUpperCase().padStart(8, "0")}</b>
+        <span /> CAL CRC <b>{data.current_calibration_crc.toString(16).toUpperCase().padStart(8, "0")}</b>
       </div>
     </section>
-  );
-}
-
-function CalibrationValues({
-  label,
-  values,
-}: {
-  label: string;
-  values: number[];
-}) {
-  return (
-    <div>
-      <div className={ui("eyebrow")}>{label}</div>
-      <div className={ui("warmup-values")}>
-        {values.map((value, index) => (
-          <span key={index}>
-            <small>{index + 1}</small>
-            {value}
-          </span>
-        ))}
-      </div>
-    </div>
   );
 }

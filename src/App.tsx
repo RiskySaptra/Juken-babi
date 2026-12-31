@@ -1,22 +1,18 @@
 import { ui } from "./lib/ui";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import {
   Activity,
   Calculator,
-  Droplets,
   Fuel,
   Gauge,
   Settings2,
   SlidersHorizontal,
-  Waves,
-  Zap,
   type LucideIcon,
 } from "lucide-react";
 import { ConnectionDialog } from "./components/ConnectionDialog";
 import { FuelUsagePage } from "./components/FuelUsagePage";
 import { MapWorkspace } from "./components/MapWorkspace";
-import { LiveMappingPage } from "./components/LiveMappingPage";
 import { WorkspaceSection } from "./components/WorkspaceSection";
 import { Button } from "./components/ui/button";
 import { Badge } from "./components/ui/badge";
@@ -25,6 +21,7 @@ import type {
   EcuMapRead,
   EcuMapWrite,
   EcuMapWriteResult,
+  EcuTelemetry,
   MapField,
   NavItem,
   PortInfo,
@@ -33,28 +30,25 @@ import "./App.css";
 
 const navigation: Array<{ label: NavItem; icon: LucideIcon }> = [
   { label: "Overview", icon: Gauge },
-  { label: "Fuel map", icon: Fuel },
-  { label: "Ignition map", icon: Zap },
-  { label: "Injector map", icon: Droplets },
-  { label: "Live mapping", icon: Waves },
+  { label: "ECU maps", icon: Fuel },
   { label: "Calibration", icon: SlidersHorizontal },
   { label: "Fuel calculator", icon: Calculator },
   { label: "Data logger", icon: Activity },
   { label: "Settings", icon: Settings2 },
 ];
 
-const mapNavigation = navigation.slice(1, 4);
-const toolNavigation = navigation.slice(4, 8);
+const mapNavigation = navigation.slice(1, 2);
+const toolNavigation = navigation.slice(2, 5);
 
 const mapFields: Partial<Record<NavItem, MapField>> = {
-  "Fuel map": "fuel_correction",
-  "Ignition map": "ignition_timing",
-  "Injector map": "injection_timing",
+  "ECU maps": "fuel_correction",
 };
 
 function App() {
-  const [section, setSection] = useState<NavItem>("Fuel map");
+  const [section, setSection] = useState<NavItem>("ECU maps");
   const [connected, setConnected] = useState(false);
+  const [dummyConnected, setDummyConnected] = useState(false);
+  const [telemetry, setTelemetry] = useState<EcuTelemetry>({ rpm: 2840, throttle: 32.4, temperature: 78, voltage: 13.8 });
   const [showConnect, setShowConnect] = useState(false);
   const [transport, setTransport] = useState<"serial" | "bluetooth" | "tcp">(
     "bluetooth",
@@ -80,6 +74,19 @@ function App() {
     "Ready. Demo workspace loaded.",
     "No ECU transport is active.",
   ]);
+
+  useEffect(() => {
+    if (!dummyConnected) return;
+    const timer = window.setInterval(() => {
+      setTelemetry((current) => ({
+        rpm: Math.max(850, Math.min(5200, current.rpm + Math.round((Math.random() - 0.5) * 360))),
+        throttle: Math.max(0, Math.min(72, current.throttle + (Math.random() - 0.5) * 4.8)),
+        temperature: Math.max(72, Math.min(96, current.temperature + (Math.random() - 0.48) * 0.5)),
+        voltage: Math.max(13.1, Math.min(14.4, current.voltage + (Math.random() - 0.5) * 0.08)),
+      }));
+    }, 1200);
+    return () => window.clearInterval(timer);
+  }, [dummyConnected]);
 
   const addLog = (message: string) =>
     setLogs((items) =>
@@ -146,6 +153,14 @@ function App() {
     }
   };
 
+  const connectDummy = () => {
+    setConnected(true);
+    setDummyConnected(true);
+    setEcuData(null);
+    setShowConnect(false);
+    addLog("Connected to Dummy ECU (development simulation).");
+  };
+
   const scanBluetooth = async () => {
     if (!isTauri()) {
       setBluetoothScanError(
@@ -180,8 +195,9 @@ function App() {
 
   const disconnect = async () => {
     try {
-      if (isTauri()) await invoke("disconnect");
+      if (isTauri() && !dummyConnected) await invoke("disconnect");
       setConnected(false);
+      setDummyConnected(false);
       setEcuData(null);
       addLog("Transport disconnected; previous ECU data cleared.");
     } catch (error) {
@@ -191,8 +207,8 @@ function App() {
 
   const readEcu = async () => {
     if (isWriting) return;
-    if (!connected || !isTauri()) {
-      setReadError("Open a transport in the Tauri desktop app first.");
+    if (!connected || (!isTauri() && !dummyConnected)) {
+      setReadError("Connect to an ECU before reading a map.");
       return;
     }
     const id = Number(mapId);
@@ -205,7 +221,30 @@ function App() {
     setEcuData(null);
     addLog(`Starting read-only map and calibration request for map ID ${id}.`);
     try {
-      const result = await invoke<EcuMapRead>("read_ecu_map", { core: id });
+      const demo = Array.from({ length: 21 * 61 }, (_, index) => {
+        const row = Math.floor(index / 61);
+        const column = index % 61;
+        return Math.max(0, Math.round(12 + row * 0.8 + column * 0.45 + (id - 1)));
+      });
+      const result = dummyConnected
+        ? {
+            core: id,
+            rows: 21,
+            columns: 61,
+            fuel_base: [...demo],
+            injection_timing: demo.map((value) => Math.max(0, value - 8)),
+            ignition_timing: demo.map((value) => Math.min(60, value + 2)),
+            fuel_correction: [...demo],
+            fuel_correction_tb: demo.map((value) => Math.max(0, value - 3)),
+            fuel_start: demo.slice(0, 8),
+            warmup_fuel: demo.slice(0, 8),
+            warmup_spark: demo.slice(0, 8).map((value) => Math.min(60, value + 8)),
+            warmup_axis: [0, 10, 20, 30, 40, 50, 60, 70],
+            current_calibration_crc: 0xd00d,
+            map_crc: 0xec01,
+            crc_valid: true,
+          }
+        : await invoke<EcuMapRead>("read_ecu_map", { core: id });
       setEcuData(result);
       addLog(
         result.crc_valid
@@ -221,7 +260,7 @@ function App() {
   };
 
   const writeEcuMap = async (draft: EcuMapWrite) => {
-    if (!connected || !isTauri()) throw new Error("Connect to the ECU in the desktop app before writing.");
+    if (!connected || (!isTauri() && !dummyConnected)) throw new Error("Connect to the ECU before writing.");
     if (!ecuData?.crc_valid || ecuData.core !== draft.core || ecuData.map_crc !== draft.sourceMapCrc)
       throw new Error("The verified source map changed. Read the target map again before writing.");
     if (isReading || isWriting) throw new Error("Wait for the current ECU operation to finish.");
@@ -230,7 +269,9 @@ function App() {
     setReadError("");
     addLog(`Writing map ${draft.core}; the ECU checksum will be verified before success is reported.`);
     try {
-      const result = await invoke<EcuMapWriteResult>("write_ecu_map", { draft });
+      const result = dummyConnected
+        ? { core: draft.core, calibrationCrc: 0xd00d, mapCrc: 0xec02, verified: true }
+        : await invoke<EcuMapWriteResult>("write_ecu_map", { draft });
       if (!result.verified || result.core !== draft.core)
         throw new Error("The ECU did not confirm the written map and checksum.");
       setEcuData((current) => current && ({
@@ -254,13 +295,22 @@ function App() {
     }
   };
 
+  const saveSimulatedCalibration = (updates: Partial<EcuMapRead>) => {
+    if (!dummyConnected) return;
+    setEcuData((current) => current && ({
+      ...current,
+      ...updates,
+      current_calibration_crc: (current.current_calibration_crc + 1) & 0xffff,
+      map_crc: (current.map_crc + 1) & 0xffff,
+      crc_valid: true,
+    }));
+    addLog("Simulated ECU calibration updated and CRC verified.");
+  };
+
   const field = mapFields[section];
   const pageDescription: Record<NavItem, string> = {
     Overview: "Connection status and quick access to your ECU tables.",
-    "Fuel map": "Read and inspect fuel correction or base fuel tables.",
-    "Ignition map": "Inspect ignition timing values from the same ECU read.",
-    "Injector map": "Inspect injection timing values from the same ECU read.",
-    "Live mapping": "Record wideband observations and build reviewable fuel correction bins.",
+    "ECU maps": "Read and edit base fuel, fuel correction, injector timing, and ignition timing together.",
     Calibration: "Inspect start fuel and warm-up calibration arrays.",
     "Fuel calculator": "Estimate injector duty cycle and instantaneous fuel rate.",
     "Data logger": "Import and review local engine speed and throttle logs.",
@@ -288,7 +338,7 @@ function App() {
                 item={item}
                 active={section}
                 onSelect={setSection}
-                status={item.label === "Fuel map" && ecuData ? "Read" : undefined}
+                status={item.label === "ECU maps" && ecuData ? "Read" : undefined}
               />
             ))}
           </SidebarGroup>
@@ -299,7 +349,7 @@ function App() {
           </SidebarGroup>
         </nav>
         <div className={ui("sidebar-bottom")}>
-          <SidebarItem item={navigation[8]} active={section} onSelect={setSection} />
+          <SidebarItem item={navigation[5]} active={section} onSelect={setSection} />
           <div className={ui("sidebar-divider")} />
           <button className={ui("ecu-card")} disabled={isReading || isWriting} onClick={connected ? disconnect : openConnect}>
             <span className={ui("ecu-icon-wrap")}>
@@ -310,10 +360,10 @@ function App() {
               <small className={ui("ecu-card-detail")}>
                 {connected
                   ? ecuData
-                    ? ecuData.crc_valid
-                      ? "ECU READ VERIFIED"
-                      : "ECU READ UNVERIFIED"
-                    : "READY TO READ"
+                  ? ecuData.crc_valid
+                      ? "MAP CRC VERIFIED"
+                      : "MAP CRC UNVERIFIED"
+                    : dummyConnected ? "JB-04 · READY TO READ" : "READY TO READ"
                   : "No device connected"}
               </small>
             </div>
@@ -336,7 +386,7 @@ function App() {
           <div className={ui("top-actions")}>
             <Badge variant={connected ? "success" : "secondary"} className="max-[570px]:hidden">
               <i className={ui("connection-dot", connected && "ecu-online")} />
-              {connected ? "Transport open" : "Disconnected"}
+              {connected ? dummyConnected ? "JUKEN ECU · ONLINE" : "Transport open" : "Disconnected"}
             </Badge>
             <Button
               variant="secondary"
@@ -352,18 +402,18 @@ function App() {
             </button>
           </div>
         </header>
-        <div className={ui("content")}>
+        <div className={ui("content", section === "ECU maps" && "ecu-maps-content")}>
           <div className={ui("page-heading")}>
             <div>
               <div className={ui("eyebrow")}>
                 ECU WORKBENCH <span>•</span>{" "}
-                {connected ? "TRANSPORT OPEN" : "LOCAL DEMO"}
+                {connected ? dummyConnected ? "JUKEN ECU JB-04 · ONLINE" : "TRANSPORT OPEN" : "LOCAL DEMO"}
               </div>
                 <h1 className={ui("page-title")}>{section}</h1>
                 <p className={ui("page-description")}>{pageDescription[section]}</p>
             </div>
           </div>
-          <div className={ui("notice")}>
+          {!dummyConnected && section === "ECU maps" && <div className={ui("notice")}>
             <span className={ui("notice-icon")}>i</span>
             <div className={ui("notice-content")}>
               <b className={ui("notice-title")}>CRC-verified map write path</b>
@@ -372,24 +422,21 @@ function App() {
                 Calibration and settings writes remain unavailable.
               </span>
             </div>
-          </div>
-          {section === "Live mapping" ? (
-            <LiveMappingPage connected={connected} data={ecuData} reading={isReading} onConnect={openConnect} onRead={readEcu} onLog={addLog} />
-          ) : field ? (
+          </div>}
+          {field ? (
             <MapWorkspace
-              title={section}
               field={field}
               connected={connected}
+              dummyConnected={dummyConnected}
+              telemetry={telemetry}
               reading={isReading}
               writing={isWriting}
               mapId={mapId}
               readError={readError}
               data={ecuData}
-              logs={logs}
               onMapId={setMapId}
               onRead={readEcu}
               onWrite={writeEcuMap}
-              onLog={addLog}
             />
           ) : section === "Fuel calculator" ? (
             <FuelUsagePage />
@@ -403,6 +450,9 @@ function App() {
                   | "Settings"
               }
               connected={connected}
+              dummyConnected={dummyConnected}
+              telemetry={telemetry}
+              onSaveSimulatedCalibration={saveSimulatedCalibration}
               data={ecuData}
               readError={readError}
               reading={isReading}
@@ -446,6 +496,7 @@ function App() {
         tcpPort={tcpPort}
         error={connectError}
         desktop={isTauri()}
+        devMode={import.meta.env.DEV}
         bluetoothDevices={bluetoothDevices}
         selectedBluetoothAddress={selectedBluetoothAddress}
         scanningBluetooth={scanningBluetooth}
@@ -460,6 +511,7 @@ function App() {
         onRefresh={openConnect}
         onClose={() => setShowConnect(false)}
         onConnect={connect}
+        onConnectDummy={connectDummy}
       />
     </div>
   );
