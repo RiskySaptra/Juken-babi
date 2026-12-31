@@ -1,5 +1,6 @@
 import { ui } from "../lib/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "./ui/button";
 import type { EcuMapRead, EcuMapWrite, EcuTelemetry, MapField } from "../types";
 
 const mapLabels: Record<MapField, string> = {
@@ -39,18 +40,56 @@ export function EcuReadView({ data, initialField, simulated, telemetry, writing,
     fuel_correction_tb: [...data.fuel_correction_tb],
   }));
   const [selected, setSelected] = useState<[number, number]>([10, 30]);
+  const [inspectorValue, setInspectorValue] = useState("0");
+  const [heatmapEnabled, setHeatmapEnabled] = useState(true);
   const [edited, setEdited] = useState(false);
   const [undoStack, setUndoStack] = useState<EditSnapshot[]>([]);
   const [redoStack, setRedoStack] = useState<EditSnapshot[]>([]);
   const [fileError, setFileError] = useState("");
   const [writeError, setWriteError] = useState("");
+  const [confirmWriteOpen, setConfirmWriteOpen] = useState(false);
   const [fileInput, setFileInput] = useState<HTMLInputElement | null>(null);
+  const confirmDialogRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!confirmWriteOpen) return;
+    confirmDialogRef.current?.querySelector<HTMLElement>("[data-dialog-cancel]")?.focus();
+    const handleDialogKeys = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !writing) {
+        setConfirmWriteOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const buttons = confirmDialogRef.current?.querySelectorAll<HTMLElement>("button:not([disabled])");
+      if (!buttons?.length) return;
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", handleDialogKeys);
+    return () => document.removeEventListener("keydown", handleDialogKeys);
+  }, [confirmWriteOpen, writing]);
   const values = drafts[field];
   const selectedFieldLabel = mapLabels[field];
   const selectedValue = values[selected[0] * data.columns + selected[1]] ?? 0;
+  useEffect(() => setInspectorValue(String(selectedValue)), [selectedValue, field, selected]);
   const minValue = Math.min(...values);
   const maxValue = Math.max(...values);
   const averageValue = values.reduce((total, value) => total + value, 0) / Math.max(values.length, 1);
+  const modifiedCount = values.reduce((count, value, index) => count + Number(value !== data[field][index]), 0);
+  const heatmapColor = (value: number) => {
+    const ratio = maxValue === minValue ? 0.5 : (value - minValue) / (maxValue - minValue);
+    const from = ratio < 0.5 ? [15, 23, 42] : [13, 148, 136];
+    const to = ratio < 0.5 ? [13, 148, 136] : [180, 83, 9];
+    const amount = ratio < 0.5 ? ratio * 2 : (ratio - 0.5) * 2;
+    const color = from.map((channel, index) => Math.round(channel + (to[index] - channel) * amount));
+    return `rgba(${color[0]}, ${color[1]}, ${color[2]}, .38)`;
+  };
   const bounds = boundsFor(field);
   const liveColumn = Math.max(0, Math.min(data.columns - 1, Math.round((telemetry.rpm - 1500) / 250)));
   const liveRow = loadAxis.slice(0, data.rows).reduce((nearest, load, index, axis) =>
@@ -63,6 +102,7 @@ export function EcuReadView({ data, initialField, simulated, telemetry, writing,
       targetBounds[0],
       Math.min(targetBounds[1], Number.isFinite(value) ? Math.trunc(value) : 0),
     );
+    if (bounded === targetValues[row * data.columns + column]) return;
     setUndoStack((stack) => [...stack.slice(-49), { field: targetField, values: [...targetValues] }]);
     setRedoStack([]);
     const next = [...targetValues];
@@ -139,12 +179,11 @@ export function EcuReadView({ data, initialField, simulated, telemetry, writing,
   };
   const saveToEcu = async () => {
     if (!data.crc_valid || !edited || writing) return;
-    const confirmed = window.confirm(
-      simulated
-        ? `Write all map tables for map ${data.core} to the simulated ECU session?`
-        : `Write the complete map ${data.core} to the connected ECU?\n\nThis sends all five map tables using the legacy map transfer and verifies the ECU CRC afterward. Keep the engine off and power stable. Continue only if this ECU and map ID are correct.`,
-    );
-    if (!confirmed) return;
+    setConfirmWriteOpen(true);
+  };
+  const confirmWrite = async () => {
+    if (!data.crc_valid || !edited || writing) return;
+    setConfirmWriteOpen(false);
     setWriteError("");
     try {
       await onWrite({
@@ -175,14 +214,15 @@ export function EcuReadView({ data, initialField, simulated, telemetry, writing,
         </span>
       </div>
       <p className={ui("feature-description")}>
-        Select a table to inspect or edit its raw values. Rows show load and columns show RPM; engineering units still need validation for this ECU model.
+        Read and edit base fuel, fuel correction, injector timing, and ignition timing together. Rows show load and columns show RPM; values are displayed in raw ECU units.
       </p>
       <div className={ui("map-summary-grid")}>
         <div className={ui("map-summary-card")}><span>TABLE SIZE</span><b>{data.rows} × {data.columns}</b><small>{values.length.toLocaleString()} raw values</small></div>
         <div className={ui("map-summary-card")}><span>RAW RANGE</span><b>{minValue} – {maxValue}</b><small>Minimum to maximum</small></div>
         <div className={ui("map-summary-card")}><span>AVERAGE</span><b>{averageValue.toFixed(1)}</b><small>Across {selectedFieldLabel.toLowerCase()}</small></div>
-        <div className={ui("map-summary-card")}><span>EDIT STATUS</span><b>{edited ? "Draft changed" : "Matches read"}</b><small>{data.crc_valid ? "CRC verified" : "Editing locked"}</small></div>
+        <div className={ui("map-summary-card", modifiedCount > 0 && "map-summary-card-changed")}><span>EDIT STATUS</span><b>{modifiedCount ? `Modified (${modifiedCount})` : "Matches read"}</b><small>{data.crc_valid ? edited ? "Pending write" : "CRC verified" : "Editing locked"}</small></div>
       </div>
+      <div className={ui("map-workspace-bar")}>
       <div className={ui("map-field-tabs")} role="tablist" aria-label="ECU map tables">
         {visibleFields.map((mapField) => <button key={mapField} role="tab" aria-selected={field === mapField} className={ui("map-field-tab", field === mapField && "map-field-tab-active")} onClick={() => setField(mapField)}>{mapLabels[mapField]}<small>{drafts[mapField].length} cells</small></button>)}
       </div>
@@ -229,12 +269,17 @@ export function EcuReadView({ data, initialField, simulated, telemetry, writing,
           {writing ? "Writing map…" : "Write map to ECU"}
         </button>
       </div>
+      </div>
       {fileError && <div className={ui("connect-error")}>{fileError}</div>}
       {writeError && <div className={ui("connect-error")} role="alert">{writeError}</div>}
       <section className={ui("legacy-map-panel")}>
               <div className={ui("legacy-map-heading")}>
-                <span>{mapLabels[field].toUpperCase()} · MAP {data.core}</span>
-                {simulated ? <span className={ui("live-cell-status")}><i className={ui("live-cell-dot")} /> LIVE POSITION · {Math.round(telemetry.rpm)} RPM · {Math.round(telemetry.throttle)}% TPS</span> : <span>{data.crc_valid ? "CRC OK" : "CRC ERROR"}</span>}
+                <span className={ui("matrix-heading-title")}>{mapLabels[field].toUpperCase()} <i>·</i> MAP {data.core}</span>
+                <span className={ui("matrix-legend")}><i className={ui("legend-live")} /> Live <i className={ui("legend-selected")} /> Selected <span>Arrow keys navigate · select a cell to edit</span></span>
+                <div className={ui("matrix-heading-actions")}>
+                  <button className={ui("heatmap-toggle", heatmapEnabled && "heatmap-toggle-active")} type="button" aria-pressed={heatmapEnabled} onClick={() => setHeatmapEnabled((enabled) => !enabled)}><i /> Heatmap</button>
+                  {simulated ? <span className={ui("live-cell-status")}><i className={ui("live-cell-dot")} /> LIVE POSITION · {Math.round(telemetry.rpm)} RPM · {Math.round(telemetry.throttle)}% TPS</span> : <span className={ui("matrix-crc-status")}>{data.crc_valid ? "CRC OK" : "CRC ERROR"}</span>}
+                </div>
               </div>
               <div className={ui("legacy-map-scroll")}>
                 <table className={ui("legacy-map-table")}>
@@ -244,40 +289,43 @@ export function EcuReadView({ data, initialField, simulated, telemetry, writing,
                     {Array.from({ length: data.columns }, (_, column) => {
                       const liveCell = simulated && row === liveRow && column === liveColumn;
                       const selectedCell = selected[0] === row && selected[1] === column;
-                      return <td key={column} className={ui("ecu-map-cell", liveCell && "ecu-map-cell-live", selectedCell && "ecu-map-cell-selected")}>
-                      <input aria-label={`${mapLabels[field]}, ${loadAxis[row] ?? row * 5}% load at ${1500 + column * 250} RPM${liveCell ? ", current simulated telemetry position" : ""}`} type="number" step="1" min={bounds[0]} max={bounds[1]} readOnly={!data.crc_valid || writing} value={values[row * data.columns + column] ?? 0} onFocus={() => setSelected([row, column])} onChange={(event) => updateCell(field, row, column, Number(event.target.value))} />
+                      const value = values[row * data.columns + column] ?? 0;
+                      const original = data[field][row * data.columns + column];
+                      return <td key={column} style={heatmapEnabled ? { backgroundColor: heatmapColor(value) } : undefined} className={ui("ecu-map-cell", liveCell && "ecu-map-cell-live", selectedCell && "ecu-map-cell-selected", value !== original && "ecu-map-cell-modified")}>
+                      <input data-map-cell={`${row}-${column}`} aria-label={`${mapLabels[field]}, ${loadAxis[row] ?? row * 5}% load at ${1500 + column * 250} RPM${liveCell ? ", current simulated telemetry position" : ""}`} type="number" step="1" min={bounds[0]} max={bounds[1]} readOnly={!data.crc_valid || writing} value={value} onFocus={() => setSelected([row, column])} onChange={(event) => updateCell(field, row, column, Number(event.target.value))} onKeyDown={(event) => {
+                        const moves: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+                        const move = moves[event.key];
+                        if (!move) return;
+                        event.preventDefault();
+                        const nextRow = Math.max(0, Math.min(data.rows - 1, row + move[0]));
+                        const nextColumn = Math.max(0, Math.min(data.columns - 1, column + move[1]));
+                        document.querySelector<HTMLInputElement>(`[data-map-cell="${nextRow}-${nextColumn}"]`)?.focus();
+                      }} />
                     </td>;})}
                   </tr>)}</tbody>
                 </table>
               </div>
       </section>
       <div className={ui("read-selected-row")}>
-        <div>
-          <div className={ui("eyebrow")}>SELECTED CELL · {selectedFieldLabel.toUpperCase()}</div>
-          <b className={ui("read-selected-title")}>
-            {loadAxis[selected[0]] ?? selected[0] * 5}% load · {1500 + selected[1] * 250} RPM
-          </b>
+        <div className={ui("selected-cell-copy")}>
+          <div className={ui("selected-cell-title")}>SELECTED CELL · {selectedFieldLabel.toUpperCase()}</div>
+          <div className={ui("selected-cell-meta")}>
+            <span>LOAD <b>{loadAxis[selected[0]] ?? selected[0] * 5}%</b></span>
+            <span>RPM <b>{1500 + selected[1] * 250}</b></span>
+            <span>DELTA <b className={selectedValue - data[field][selected[0] * data.columns + selected[1]] ? "selected-delta-changed" : ""}>{selectedValue - data[field][selected[0] * data.columns + selected[1]] > 0 ? "+" : ""}{selectedValue - data[field][selected[0] * data.columns + selected[1]]}</b></span>
+          </div>
         </div>
-        <div className={ui("stepper")}>
-          <button
-            aria-label="Decrease local raw value"
-            disabled={!data.crc_valid || writing}
-            onClick={() =>
-              updateCell(field, selected[0], selected[1], selectedValue - 1)
-            }
-          >
-            −
-          </button>
-          <b>{selectedValue}</b>
-          <button
-            aria-label="Increase local raw value"
-            disabled={!data.crc_valid || writing}
-            onClick={() =>
-              updateCell(field, selected[0], selected[1], selectedValue + 1)
-            }
-          >
-            +
-          </button>
+        <div className={ui("inspector-controls")}>
+          {[-5, -1].map((step) => <button key={step} disabled={!data.crc_valid || writing} onClick={() => updateCell(field, selected[0], selected[1], selectedValue + step)}>{step}</button>)}
+          <input aria-label="Selected raw value" type="number" min={bounds[0]} max={bounds[1]} value={inspectorValue} disabled={!data.crc_valid || writing} onChange={(event) => setInspectorValue(event.target.value)} onBlur={() => {
+            const nextValue = Number(inspectorValue);
+            if (inspectorValue.trim() && Number.isFinite(nextValue)) updateCell(field, selected[0], selected[1], nextValue);
+            else setInspectorValue(String(selectedValue));
+          }} onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+            if (event.key === "Escape") setInspectorValue(String(selectedValue));
+          }} />
+          {[1, 5].map((step) => <button key={step} disabled={!data.crc_valid || writing} onClick={() => updateCell(field, selected[0], selected[1], selectedValue + step)}>+{step}</button>)}
         </div>
         <span className={ui("read-selected-note")}>
           {data.crc_valid
@@ -289,6 +337,23 @@ export function EcuReadView({ data, initialField, simulated, telemetry, writing,
         MAP CRC <b>{data.map_crc.toString(16).toUpperCase().padStart(8, "0")}</b>
         <span /> CAL CRC <b>{data.current_calibration_crc.toString(16).toUpperCase().padStart(8, "0")}</b>
       </div>
+      {confirmWriteOpen && (
+        <div className={ui("confirm-backdrop")} onMouseDown={(event) => { if (event.target === event.currentTarget && !writing) setConfirmWriteOpen(false); }}>
+          <section ref={confirmDialogRef} className={ui("confirm-dialog")} role="alertdialog" aria-modal="true" aria-labelledby="map-write-title" aria-describedby="map-write-description">
+            <div className={ui("eyebrow")}>{simulated ? "SIMULATED ECU WRITE" : "ECU MAP WRITE"}</div>
+            <h2 id="map-write-title" className={ui("confirm-title")}>Write map {data.core}?</h2>
+            <p id="map-write-description" className={ui("confirm-description")}>
+              {simulated
+                ? "All five map tables will be sent to the simulated ECU session."
+                : "This sends all five map tables and verifies the ECU CRC afterward. Keep the engine off and power stable. Continue only if this ECU and map ID are correct."}
+            </p>
+            <div className={ui("confirm-actions")}>
+              <Button data-dialog-cancel variant="secondary" disabled={writing} onClick={() => setConfirmWriteOpen(false)}>Cancel</Button>
+              <Button disabled={writing} onClick={() => void confirmWrite()}>{writing ? "Writing..." : "Write map"}</Button>
+            </div>
+          </section>
+        </div>
+      )}
     </section>
   );
 }

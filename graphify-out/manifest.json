@@ -48,9 +48,9 @@
     "semantic_hash": ""
   },
   "src/App.tsx": {
-    "mtime": 1798695299.782807,
-    "seen": 1798695360.1248977,
-    "ast_hash": "0a4f959cd92fe34a16d8d05d9328edec",
+    "mtime": 1798696513.0632296,
+    "seen": 1798696580.1919508,
+    "ast_hash": "e8fc47bc01c61cf5c5ec60589409f127",
     "semantic_hash": ""
   },
   "src/components/ConnectionDialog.tsx": {
@@ -60,9 +60,9 @@
     "semantic_hash": ""
   },
   "src/components/EcuReadView.tsx": {
-    "mtime": 1798695040.2227693,
-    "seen": 1798695053.4557962,
-    "ast_hash": "1c0766fd66f1138561fbf3ebb8cbf790",
+    "mtime": 1798696402.8833418,
+    "seen": 1798696411.1561027,
+    "ast_hash": "c9c1373380dd171f5f16768e963fe154",
     "semantic_hash": ""
   },
   "src/components/FuelUsagePage.tsx": {
@@ -72,9 +72,9 @@
     "semantic_hash": "69077e60d89fc3869d9a231faf785c28"
   },
   "src/components/MapWorkspace.tsx": {
-    "mtime": 1798695030.8357,
-    "seen": 1798695053.4557962,
-    "ast_hash": "0388a8ee43ded9ad1a5699170ce323ab",
+    "mtime": 1798696631.8564577,
+    "seen": 1798696644.38376,
+    "ast_hash": "d96b53a60c9ee8e04d0a3428be7028ec",
     "semantic_hash": ""
   },
   "src/components/MetricCard.tsx": {
@@ -84,9 +84,9 @@
     "semantic_hash": "47062f73cc1c639b513c3167fcd2bd0e"
   },
   "src/components/WorkspaceSection.tsx": {
-    "mtime": 1798695248.9928665,
-    "seen": 1798695360.1248977,
-    "ast_hash": "9182bd81daf2c266d45b0365d180f4b7",
+    "mtime": 1798695954.986675,
+    "seen": 1798695969.1839392,
+    "ast_hash": "088858bb9323e43be76ad12af5505a22",
     "semantic_hash": ""
   },
   "src/components/ui/badge.tsx": {
@@ -120,9 +120,9 @@
     "semantic_hash": "0886aa887834a4f2d9ed50a80be0a656"
   },
   "src/lib/ui.ts": {
-    "mtime": 1798695325.8924806,
-    "seen": 1798695360.1248977,
-    "ast_hash": "9cc300ed06cfe15c75090ca6733dfc2f",
+    "mtime": 1798696635.795161,
+    "seen": 1798696644.38376,
+    "ast_hash": "33b09974a2cadea2025686e54d1f5150",
     "semantic_hash": ""
   },
   "src/lib/utils.ts": {
@@ -303,6 +303,12 @@
     "mtime": 1798629580.1237118,
     "seen": 1798691222.6041367,
     "ast_hash": "f0402b67b6ce880f65666bb49e841696",
+    "semantic_hash": ""
+  },
+  "ECU Workbench - ECU Maps Redesign.html": {
+    "mtime": 1798696097.7026157,
+    "seen": 1798696368.1127663,
+    "ast_hash": "7d95ebd9f01a4a78f89f63274b4bcf90",
     "semantic_hash": ""
   }
 }

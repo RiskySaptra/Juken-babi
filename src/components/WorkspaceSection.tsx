@@ -164,6 +164,7 @@ export function WorkspaceSection({
 
   if (section === "Calibration")
     return (
+      <div className={ui("calibration-layout")}>
       <section className={ui("panel calibration-panel")}>
         <div className={ui("panel-heading")}>
           <div>
@@ -195,7 +196,7 @@ export function WorkspaceSection({
                 <h3>Calibration arrays</h3>
                 <p>Values are shown in ECU order, starting at index 1.</p>
               </div>
-              <span><CheckCircle2 aria-hidden="true" /> {dummyConnected ? "Simulation" : "Read only"}</span>
+                  <span><CheckCircle2 aria-hidden="true" /> {dummyConnected ? "Simulator session" : "ECU read only"}</span>
             </div>
             <div className={ui("warmup-read-grid")}>
               {(["fuel_start", "warmup_axis", "warmup_fuel", "warmup_spark"] as const).map((key) => (
@@ -228,6 +229,8 @@ export function WorkspaceSection({
         {readError && <div className={ui("connect-error")}>{readError}</div>}
         {!dummyConnected && <div className={ui("local-warning")}>Calibration edits are unavailable for hardware connections in this build.</div>}
       </section>
+      <TpsCalibrationPanel />
+      </div>
     );
 
   if (section === "Data logger") return <LoggerWorkspace onLog={onLog} />;
@@ -316,6 +319,105 @@ export function WorkspaceSection({
   );
 }
 
+type TpsCalibrationDraft = { closed: string; open: string };
+const tpsCalibrationStorageKey = "juken-ecu-studio.tps-calibration.v1";
+
+function readTpsCalibration(): TpsCalibrationDraft | null {
+  try {
+    const stored: unknown = JSON.parse(window.localStorage.getItem(tpsCalibrationStorageKey) ?? "null");
+    if (!stored || typeof stored !== "object") return null;
+    const values = stored as Record<string, unknown>;
+    if (typeof values.closed !== "number" || !Number.isFinite(values.closed) || typeof values.open !== "number" || !Number.isFinite(values.open)) return null;
+    return { closed: String(values.closed), open: String(values.open) };
+  } catch {
+    return null;
+  }
+}
+
+function TpsCalibrationPanel() {
+  const [draft, setDraft] = useState<TpsCalibrationDraft>(() => readTpsCalibration() ?? { closed: "", open: "" });
+  const [saved, setSaved] = useState(() => readTpsCalibration() !== null);
+  const [currentRaw, setCurrentRaw] = useState("");
+  const [storageError, setStorageError] = useState("");
+  const closed = Number(draft.closed);
+  const open = Number(draft.open);
+  const current = Number(currentRaw);
+  const endpointsValid = draft.closed.trim() !== "" && draft.open.trim() !== "" && Number.isFinite(closed) && Number.isFinite(open) && closed !== open;
+  const currentValid = currentRaw.trim() !== "" && Number.isFinite(current);
+  const position = endpointsValid && currentValid ? Math.max(0, Math.min(100, ((current - closed) / (open - closed)) * 100)) : null;
+
+  const save = () => {
+    if (!endpointsValid) return;
+    try {
+      window.localStorage.setItem(tpsCalibrationStorageKey, JSON.stringify({ closed, open }));
+      setSaved(true);
+      setStorageError("");
+    } catch {
+      setStorageError("Could not save this setup in local storage.");
+    }
+  };
+
+  const reset = () => {
+    try {
+      window.localStorage.removeItem(tpsCalibrationStorageKey);
+    } catch {
+      setStorageError("Could not clear the saved setup from local storage.");
+      return;
+    }
+    setDraft({ closed: "", open: "" });
+    setCurrentRaw("");
+    setSaved(false);
+    setStorageError("");
+  };
+
+  return (
+    <section className={ui("panel calibration-panel tps-calibration-panel")}>
+      <div className={ui("panel-heading")}>
+        <div>
+          <div className={ui("eyebrow")}>THROTTLE POSITION SENSOR</div>
+          <h2 className={ui("panel-title")}>TPS calibration</h2>
+        </div>
+        <Badge variant={saved ? "success" : "secondary"}>{saved ? "SAVED LOCALLY" : endpointsValid ? "UNSAVED" : "SET ENDPOINTS"}</Badge>
+      </div>
+      <p className={ui("feature-description")}>
+        Capture closed and fully open raw readings from the ECU to set TPS endpoints automatically. ECU raw TPS readings are not available in this protocol yet.
+      </p>
+      <div className={ui("tps-capture-row")}>
+        <div><b>Automatic endpoint capture</b><small>Requires raw TPS readings from the connected ECU.</small></div>
+        <Button size="sm" variant="secondary" disabled title="Raw TPS readings are not available from the current ECU protocol">Capture closed throttle</Button>
+        <Button size="sm" variant="secondary" disabled title="Raw TPS readings are not available from the current ECU protocol">Capture fully open</Button>
+      </div>
+      <div className={ui("tps-calibration-fields")}>
+        <label className={ui("tps-calibration-field")}>
+          Closed throttle raw
+          <input type="number" step="any" value={draft.closed} onChange={(event) => { setDraft((value) => ({ ...value, closed: event.target.value })); setSaved(false); }} />
+        </label>
+        <label className={ui("tps-calibration-field")}>
+          Fully open raw
+          <input type="number" step="any" value={draft.open} onChange={(event) => { setDraft((value) => ({ ...value, open: event.target.value })); setSaved(false); }} />
+        </label>
+        <label className={ui("tps-calibration-field")}>
+          Current raw reading
+          <input type="number" step="any" value={currentRaw} onChange={(event) => setCurrentRaw(event.target.value)} />
+        </label>
+      </div>
+      <div className={ui("tps-position-preview")}>
+        <div><span>CALCULATED THROTTLE POSITION</span><b>{position === null ? "Enter valid endpoints and a current reading" : `${position.toFixed(1)}%`}</b></div>
+        {position !== null && <div className={ui("tps-position-track")}><i style={{ width: `${position}%` }} /></div>}
+      </div>
+      {!endpointsValid && draft.closed.trim() !== "" && draft.open.trim() !== "" && <p className={ui("tps-calibration-error")} role="alert">Closed and fully open readings must be different numeric values.</p>}
+      {storageError && <p className={ui("tps-calibration-error")} role="alert">{storageError}</p>}
+      <div className={ui("tps-calibration-actions")}>
+        <span>Local profile only; this setup does not read or write TPS calibration to the ECU.</span>
+        <div>
+          <Button size="sm" disabled={!endpointsValid || saved} onClick={save}>Save local setup</Button>
+          <Button size="sm" variant="secondary" disabled={!draft.closed && !draft.open && !currentRaw && !saved} onClick={reset}>Clear</Button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function Shortcut({
   title,
   detail,
@@ -353,15 +455,22 @@ function CalibrationValues({
   return (
     <section className={ui("calibration-array")}>
       <div className={ui("calibration-array-heading")}>
-        <h4>{label}</h4>
-        <span>{editable ? "EDITABLE" : "RAW"}</span>
+        <div>
+          <h4>{label}</h4>
+          <small>{values.length} points - 1-based ECU order</small>
+        </div>
+        <span className={ui("calibration-array-mode", editable && "calibration-array-mode-editable")}>
+          {editable ? "SIMULATOR EDIT" : "READ ONLY"}
+        </span>
       </div>
       <div className={ui("warmup-values")}>
         {values.map((value, index) => (
-          <label className={ui("warmup-value")} key={index}>
-            <small className={ui("warmup-index")}>{index + 1}</small>
-            {editable ? <input className={ui("warmup-input")} type="number" value={value} onChange={(event) => onChange(values.map((item, itemIndex) => itemIndex === index ? Number(event.target.value) : item))} /> : value}
-          </label>
+          <div className={ui("warmup-value")} key={index}>
+            <small className={ui("warmup-index")}>POINT {String(index + 1).padStart(2, "0")}</small>
+            {editable
+              ? <input aria-label={`${label}, point ${index + 1}`} className={ui("warmup-input")} type="number" step="1" value={value} onChange={(event) => onChange(values.map((item, itemIndex) => itemIndex === index ? Number(event.target.value) : item))} />
+              : <b className={ui("warmup-raw-value")}>{value}</b>}
+          </div>
         ))}
       </div>
     </section>

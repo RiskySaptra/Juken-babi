@@ -70,7 +70,7 @@ function App() {
   const [isWriting, setIsWriting] = useState(false);
   const [readError, setReadError] = useState("");
   const [ecuData, setEcuData] = useState<EcuMapRead | null>(null);
-  const [logs, setLogs] = useState([
+  const [, setLogs] = useState([
     "Ready. Demo workspace loaded.",
     "No ECU transport is active.",
   ]);
@@ -311,7 +311,7 @@ function App() {
   const pageDescription: Record<NavItem, string> = {
     Overview: "Connection status and quick access to your ECU tables.",
     "ECU maps": "Read and edit base fuel, fuel correction, injector timing, and ignition timing together.",
-    Calibration: "Inspect start fuel and warm-up calibration arrays.",
+    Calibration: "Review ECU start and warm-up arrays, and set up a local TPS position preview.",
     "Fuel calculator": "Estimate injector duty cycle and instantaneous fuel rate.",
     "Data logger": "Import and review local engine speed and throttle logs.",
     Settings: "Connection profile and ECU control workspace.",
@@ -436,6 +436,7 @@ function App() {
               data={ecuData}
               onMapId={setMapId}
               onRead={readEcu}
+              onConnect={openConnect}
               onWrite={writeEcuMap}
             />
           ) : section === "Fuel calculator" ? (
