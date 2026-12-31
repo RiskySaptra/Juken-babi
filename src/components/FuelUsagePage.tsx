@@ -40,6 +40,13 @@ function NumberField({
   step?: string;
   onChange: (value: string) => void;
 }) {
+  const error = value.trim() === "" || !Number.isFinite(Number(value))
+    ? "Enter a numeric value."
+    : Number(value) < min || (max !== undefined && Number(value) > max)
+      ? `Enter a value from ${min} to ${max ?? "any"}.`
+      : step === "1" && !Number.isInteger(Number(value))
+        ? "Enter a whole number."
+        : "";
   return (
     <label className={ui("fuel-calc-field")}>
       <span>{label}</span>
@@ -51,10 +58,12 @@ function NumberField({
           max={max}
           step={step}
           value={value}
+          aria-invalid={Boolean(error)}
           onChange={(event) => onChange(event.target.value)}
         />
         <small className={ui("fuel-unit")}>{unit}</small>
       </div>
+      {error && <small className={ui("fuel-field-error")} role="status">{error}</small>}
     </label>
   );
 }
@@ -107,7 +116,7 @@ export function FuelUsagePage() {
 
         <div className={ui("fuel-calc-section-title")}>Engine and pulse width</div>
         <div className={ui("fuel-calc-fields")}>
-          <NumberField label="Engine speed" value={values.rpm} unit="RPM" step="100" onChange={(value) => update("rpm", value)} />
+          <NumberField label="Engine speed" value={values.rpm} unit="RPM" min={100} max={30000} step="100" onChange={(value) => update("rpm", value)} />
           <NumberField label="Base pulse width" value={values.basePulse} unit="ms" onChange={(value) => update("basePulse", value)} />
           <NumberField label="Fuel correction" value={values.correction} unit="%" min={-100} max={300} onChange={(value) => update("correction", value)} />
           <NumberField label="Injector dead time" value={values.deadTime} unit="ms" onChange={(value) => update("deadTime", value)} />

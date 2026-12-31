@@ -13,6 +13,7 @@ type LogSession = {
   size: string;
   source: "sample" | "csv";
   points: LogPoint[];
+  skippedRows?: number;
 };
 
 const STORAGE_KEY = "juken.logger.csv-sessions.v1";
@@ -40,7 +41,7 @@ function loadSavedSessions(): LogSession[] {
     return value.filter((item): item is LogSession =>
       item && typeof item.id === "string" && typeof item.name === "string" &&
       typeof item.duration === "number" && typeof item.size === "string" &&
-      item.source === "csv" && Array.isArray(item.points) &&
+      item.source === "csv" && Array.isArray(item.points) && item.points.length >= 2 &&
       item.points.every((point: LogPoint) => Number.isFinite(point.time) && Number.isFinite(point.rpm) && Number.isFinite(point.throttle)),
     );
   } catch {
@@ -92,7 +93,7 @@ function parseTime(value: string): number | null {
   return Number.isNaN(timestamp) ? null : timestamp / 1000;
 }
 
-function parseLoggerCsv(text: string): LogPoint[] {
+function parseLoggerCsv(text: string): { points: LogPoint[]; skippedRows: number } {
   const rows = parseCsvRows(text);
   if (rows.length < 3) throw new Error("Add a CSV header and at least two data rows.");
   const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -120,7 +121,7 @@ function parseLoggerCsv(text: string): LogPoint[] {
   const points = parsed.map((point) => ({ ...point, time: point.time - origin }));
   if (points.some((point, index) => index > 0 && point.time < points[index - 1].time))
     throw new Error("Time values must move forward through the file.");
-  return points;
+  return { points, skippedRows: rows.length - 1 - points.length };
 }
 
 const formatTime = (seconds: number) => {
@@ -143,7 +144,9 @@ export function LoggerWorkspace({ onLog }: { onLog: (message: string) => void })
   const sessions = useMemo(() => [...sampleSessions, ...savedSessions], [savedSessions]);
   const active = sessions.find((session) => session.id === activeId) ?? sampleSessions[0];
   const elapsed = active.duration * position / 100;
-  const currentPoint = active.points[Math.min(active.points.length - 1, Math.round((active.points.length - 1) * position / 100))];
+  const currentPoint = active.points.reduce((closest, point) =>
+    Math.abs(point.time - elapsed) < Math.abs(closest.time - elapsed) ? point : closest,
+  active.points[0] ?? { time: 0, rpm: 0, throttle: 0 });
 
   useEffect(() => {
     try {
@@ -171,7 +174,7 @@ export function LoggerWorkspace({ onLog }: { onLog: (message: string) => void })
     setPlaying(false);
     try {
       if (file.size > 8 * 1024 * 1024) throw new Error("CSV files must be 8 MB or smaller.");
-      const points = parseLoggerCsv(await file.text());
+      const { points, skippedRows } = parseLoggerCsv(await file.text());
       const duration = Math.max(1, points[points.length - 1].time);
       const session: LogSession = {
         id: `csv-${crypto.randomUUID()}`,
@@ -180,11 +183,12 @@ export function LoggerWorkspace({ onLog }: { onLog: (message: string) => void })
         size: formatSize(file.size),
         source: "csv",
         points,
+        skippedRows,
       };
       setSavedSessions((current) => [session, ...current]);
       setActiveId(session.id);
       setPosition(0);
-      onLog(`Imported ${file.name}: ${points.length} logger samples.`);
+      onLog(`Imported ${file.name}: ${points.length} valid logger samples${skippedRows ? `; skipped ${skippedRows} invalid rows` : ""}.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     }
@@ -211,6 +215,7 @@ export function LoggerWorkspace({ onLog }: { onLog: (message: string) => void })
 
   const deleteSession = () => {
     if (active.source !== "csv") return;
+    if (!window.confirm(`Remove the saved log “${active.name}” from this device?`)) return;
     setPlaying(false);
     setSavedSessions((current) => current.filter((session) => session.id !== active.id));
     setActiveId(sampleSessions[0].id);
@@ -262,6 +267,7 @@ export function LoggerWorkspace({ onLog }: { onLog: (message: string) => void })
           <div><span>Imported</span><b>{savedSessions.length}</b></div>
         </div>
         {error && <p className={ui("logger-error")} role="alert">{error}</p>}
+        {active.source === "csv" && (active.skippedRows ?? 0) > 0 && <p className={ui("logger-help")} role="status">Skipped {active.skippedRows} invalid data rows during import.</p>}
         <div className={ui("logger-list-heading")}>
           <span>Local sessions</span>
           <span>FILE · LENGTH · SIZE</span>
@@ -311,12 +317,17 @@ export function LoggerWorkspace({ onLog }: { onLog: (message: string) => void })
           <span>{formatTime(active.duration)} duration · {active.size}</span>
         </div>
         <div className={ui("logger-chart")}>
-          <svg viewBox="0 0 520 130" preserveAspectRatio="none" aria-label="RPM and throttle logger traces" role="img">
+          <svg viewBox="0 0 520 130" preserveAspectRatio="none" aria-label={`RPM from ${rpmMin} to ${rpmMax}; throttle from 0 to 100 percent; ${formatTime(active.duration)} duration`} role="img">
             <path className={ui("chart-gridline")} d="M0 15H520M0 65H520M0 115H520" />
             <path className={ui("chart-line-green")} d={graphPath("rpm")} />
             <path className={ui("chart-line-blue")} d={graphPath("throttle")} />
             <path className={ui("chart-playhead")} d={`M${position * 5.2} 8V122`} />
           </svg>
+        </div>
+        <div className={ui("chart-axis-labels")} aria-hidden="true">
+          <span>RPM {rpmMin.toLocaleString()}–{rpmMax.toLocaleString()}</span>
+          <span>Throttle 0–100%</span>
+          <span>Time 00:00–{formatTime(active.duration)}</span>
         </div>
         <div className={ui("chart-legend")}>
           <span><i className={ui("legend-dot")} /> Engine speed (RPM)</span>

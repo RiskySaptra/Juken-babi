@@ -31,9 +31,10 @@ export function MapWorkspace(props: Props) {
               <div className={ui("eyebrow")}>CURRENT ECU READ · MAP ID {props.data.core}</div>
               <b className={ui("read-current-label")}>{props.data.crc_valid ? "Source CRC verified" : "Source data unverified"}</b>
             </div>
+            {props.reading && <div className={ui("read-progress")} role="status"><span className={ui("button-spinner")} /> Reading map {props.mapId}; the current snapshot stays available.</div>}
             <label className={ui("map-id-control")}>
               MAP ID
-              <input className={ui("map-id-input")} type="number" min="1" max="2" value={props.mapId} onChange={(event) => props.onMapId(event.target.value)} />
+              <input className={ui("map-id-input")} type="number" min="1" max="2" disabled={props.reading || props.writing} value={props.mapId} onChange={(event) => props.onMapId(event.target.value)} />
             </label>
             <button
               className={ui("btn btn-subtle")}
@@ -43,7 +44,7 @@ export function MapWorkspace(props: Props) {
               {props.reading ? "Reading ECU…" : "Read again"}
             </button>
           </div>
-          {props.readError && <div className={ui("connect-error")}>{props.readError}</div>}
+          {props.readError && <div className={ui("connect-error")} role="alert">{props.readError}</div>}
           <EcuReadView
             key={`${props.data.core}-${props.data.map_crc}`}
             data={props.data}
@@ -51,6 +52,7 @@ export function MapWorkspace(props: Props) {
             simulated={props.dummyConnected}
             telemetry={props.telemetry}
             telemetryActive={props.telemetryActive}
+            reading={props.reading}
             writing={props.writing}
             onWrite={props.onWrite}
           />
@@ -81,7 +83,7 @@ export function MapWorkspace(props: Props) {
           </div>
           <div className={ui("empty-map-actionbar")}>
             <div className={ui("empty-action-copy")}>
-              <span className={ui("empty-connection-state", props.connected && "empty-connection-online")}><i /> {props.connected ? "ECU ONLINE" : "NO ECU CONNECTION"}</span>
+              <span className={ui("empty-connection-state", props.connected && "empty-connection-online")}><i /> {props.connected ? props.dummyConnected ? "SIMULATOR CONNECTED" : "ECU CONNECTED" : "DISCONNECTED"}</span>
               <b className={ui("empty-action-title")}>{props.connected ? "Choose a map ID to read" : "Connect before reading a map"}</b>
             </div>
             <div className={ui("empty-map-controls")}>

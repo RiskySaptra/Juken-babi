@@ -45,6 +45,53 @@ button:disabled {
   cursor: not-allowed;
 }
 
+button,
+input,
+select,
+summary {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(button, input, select, summary, a, [tabindex]):focus-visible {
+  outline: 2px solid #69baff;
+  outline-offset: 2px;
+}
+
+input[aria-invalid="true"],
+select[aria-invalid="true"] {
+  border-color: #d87865 !important;
+  box-shadow: 0 0 0 2px #d8786533;
+}
+
+summary {
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+details[open] > summary {
+  border-color: #398fdb;
+  color: #dceeff;
+}
+
+.draft-menu > summary::after {
+  margin-left: 0.25rem;
+  content: "▾";
+  color: #8fcaff;
+}
+
+.draft-menu[open] > summary::after {
+  content: "▴";
+}
+
+@media (max-width: 570px) {
+  body {
+    font-size: 15px;
+  }
+}
+
 ::selection {
   color: #f4f9ff;
   background: #2469a3;

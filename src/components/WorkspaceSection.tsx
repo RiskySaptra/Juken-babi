@@ -1,5 +1,5 @@
 import { ui } from "../lib/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   ArrowRight,
@@ -25,6 +25,7 @@ type Props = {
   dummyConnected: boolean;
   telemetry: EcuTelemetry;
   telemetryActive: boolean;
+  telemetryUpdatedAt: number | null;
   telemetryError: string;
   onSaveSimulatedCalibration: (updates: Partial<EcuMapRead>) => void;
   data: EcuMapRead | null;
@@ -44,6 +45,7 @@ export function WorkspaceSection({
   dummyConnected,
   telemetry,
   telemetryActive,
+  telemetryUpdatedAt,
   telemetryError,
   onSaveSimulatedCalibration,
   data,
@@ -57,7 +59,7 @@ export function WorkspaceSection({
   onNavigate,
 }: Props) {
   const [calibrationDraft, setCalibrationDraft] = useState<Partial<EcuMapRead>>({});
-  useEffect(() => setCalibrationDraft({}), [data]);
+  useEffect(() => setCalibrationDraft({}), [data?.core, data?.fuel_start, data?.warmup_axis, data?.warmup_fuel, data?.warmup_spark]);
   const [toggles, setToggles] = useState<Record<string, boolean>>({
     "Cooling fan": true,
     "Traction control": false,
@@ -102,13 +104,14 @@ export function WorkspaceSection({
             change={telemetryChange}
             icon={BatteryCharging}
           />
-          <MetricCard label="MAP pressure" value={telemetryActive ? telemetry.mapPressureScaled.toFixed(1) : "N/A"} unit="legacy / 10" change={telemetryChange} icon={Activity} />
+          <MetricCard label="MAP pressure" value={telemetryActive ? telemetry.mapPressureScaled.toFixed(1) : "N/A"} unit="scaled ECU units" change={telemetryChange} icon={Activity} />
           <MetricCard label="Intake air temperature" value={telemetryActive ? telemetry.intakeAirTemperature.toFixed(1) : "N/A"} unit="Â°C" change={telemetryChange} icon={Thermometer} />
-          <MetricCard label="AFR raw" value={telemetryActive ? telemetry.afrRaw.toFixed(0) : "N/A"} unit="raw" change={telemetryChange} icon={Activity} />
+          <MetricCard label="Air/fuel ratio" value={telemetryActive ? telemetry.afrRaw.toFixed(0) : "N/A"} unit="raw ECU value" change={telemetryChange} icon={Activity} />
           <MetricCard label="Fuel pump current" value={telemetryActive ? telemetry.fuelPumpCurrentA.toFixed(3) : "N/A"} unit="A" change={telemetryChange} icon={Fuel} />
           <MetricCard label="Injector current" value={telemetryActive ? telemetry.injectorCurrentA.toFixed(3) : "N/A"} unit="A" change={telemetryChange} icon={Activity} />
         </section>
         {telemetryError && <div className={ui("connect-error")} role="status">Live telemetry: {telemetryError}</div>}
+        {telemetryActive && telemetryUpdatedAt !== null && <p className={ui("feature-description")}>Last telemetry sample {Math.max(0, Math.round((Date.now() - telemetryUpdatedAt) / 1000))} seconds ago.</p>}
         <div className={ui("overview-grid")}>
           <Card className={ui("panel overview-panel")}>
             <div className={ui("panel-heading")}>
@@ -117,7 +120,7 @@ export function WorkspaceSection({
                 <h2 className={ui("panel-title")}>Connection overview</h2>
               </div>
               <Badge variant={connected ? "success" : "secondary"}>
-                {connected ? dummyConnected ? "SIMULATOR ONLINE" : "TRANSPORT OPEN" : "OFFLINE"}
+                {connected ? dummyConnected ? "SIMULATOR CONNECTED" : "ECU CONNECTED" : "DISCONNECTED"}
               </Badge>
             </div>
             <p className={ui("feature-description")}>
@@ -192,7 +195,7 @@ export function WorkspaceSection({
               ? data.crc_valid
                 ? "CRC VERIFIED"
                 : "UNVERIFIED"
-              : "NO ECU READ"}
+              : "READ REQUIRED"}
           </Badge>
         </div>
         <p className={ui("feature-description")}>
@@ -210,7 +213,7 @@ export function WorkspaceSection({
             <div className={ui("calibration-section-label")}>
               <div>
                 <h3>Calibration arrays</h3>
-                <p>Values are shown in ECU order, starting at index 1.</p>
+                <p>Raw values are shown by ECU index. Warm-up fuel and spark points align with the same index in the warm-up axis.</p>
               </div>
                   <span><CheckCircle2 aria-hidden="true" /> {dummyConnected ? "Simulator session" : "ECU read only"}</span>
             </div>
@@ -255,13 +258,13 @@ export function WorkspaceSection({
       <Card className={ui("panel settings-panel")}>
         <div className={ui("panel-heading")}>
           <div>
-            <div className={ui("eyebrow")}>{dummyConnected ? "SIMULATED ECU" : "LOCAL PREVIEW"}</div>
-            <h2 className={ui("panel-title")}>ECU behavior controls</h2>
+            <div className={ui("eyebrow")}>LOCAL UI PREVIEW</div>
+            <h2 className={ui("panel-title")}>Settings preview switches</h2>
           </div>
           <Badge variant={dummyConnected ? "success" : "secondary"}>{dummyConnected ? "Simulated" : "Not sent to ECU"}</Badge>
         </div>
         <p className={ui("feature-description")}>
-          {dummyConnected ? "Switches update the active simulated ECU session." : "These switches are a local preview and do not change connected hardware."}
+          "These switches only change this page’s local preview. They do not send settings to the ECU or change the simulator session."
         </p>
         <div className={ui("settings-group-label")}>Sample configuration</div>
         {Object.entries(toggles).map(([name, enabled]) => (
@@ -280,7 +283,7 @@ export function WorkspaceSection({
               className={ui("toggle", enabled && "toggle-on")}
               role="switch"
               aria-checked={enabled}
-              aria-label={`${dummyConnected ? "Simulate" : "Preview"} ${name}`}
+              aria-label={`Preview ${name}`}
               onClick={() => setToggles((current) => ({ ...current, [name]: !current[name] }))}
             >
               <i className={ui("toggle-knob", enabled && "toggle-knob-on")} />
@@ -291,7 +294,7 @@ export function WorkspaceSection({
           </div>
         ))}
         <div className={ui("settings-actions")}>
-          <span>{dummyConnected ? "Changes stay in this simulated ECU session." : "Changes stay in this preview."}</span>
+          <span>Changes stay in this page preview.</span>
           <Button variant="outline" size="sm" onClick={() => setToggles({
             "Cooling fan": true,
             "Traction control": false,
@@ -304,7 +307,9 @@ export function WorkspaceSection({
 
       <RpmLimitPanel
         connected={connected}
+        dummyConnected={dummyConnected}
         data={data}
+        reading={reading}
         writing={writing}
         onRead={onRead}
         onWrite={onWriteRpmLimit}
@@ -312,10 +317,10 @@ export function WorkspaceSection({
 
       <div className={ui("settings-side")}>
         <Card className={ui("panel settings-panel")}>
-          <div className={ui("eyebrow")}>CONNECTION PROFILE</div>
-          <h2 className={ui("panel-title")}>Transport setup</h2>
+            <div className={ui("eyebrow")}>EXAMPLE DEFAULTS</div>
+            <h2 className={ui("panel-title")}>Transport setup</h2>
           <p className={ui("feature-description")}>
-            Review connection defaults or open the connection dialog to choose a link.
+            Example values only. Open connection setup to view and change the active transport settings.
           </p>
           <div className={ui("profile-list")}>
             <div className={ui("profile-item")}><span>Bluetooth</span><b className={ui("profile-value")}>Paired Windows COM port</b></div>
@@ -331,7 +336,7 @@ export function WorkspaceSection({
           <div className={ui("settings-status-list")}>
             <div><span>Transport</span><Badge variant={connected ? "success" : "secondary"}>{connected ? "Open" : "Disconnected"}</Badge></div>
             <div><span>Latest ECU read</span><b>{data ? (data.crc_valid ? "CRC verified" : "Unverified") : "Not read"}</b></div>
-            <div><span>Settings writes</span><Badge variant={dummyConnected ? "success" : "secondary"}>{dummyConnected ? "Simulated" : "Preview only"}</Badge></div>
+            <div><span>RPM limit write</span><Badge variant={dummyConnected ? "success" : "secondary"}>{dummyConnected ? "Simulated" : data?.crc_valid ? "CRC verified" : "Read required"}</Badge></div>
           </div>
           <p className={ui("settings-note")}>{dummyConnected ? "Map, calibration, and settings changes are simulated and reset when the session ends." : "Map reads are displayed as returned. Sample map edits and preview switches remain local."}</p>
         </Card>
@@ -342,13 +347,17 @@ export function WorkspaceSection({
 
 function RpmLimitPanel({
   connected,
+  dummyConnected,
   data,
+  reading,
   writing,
   onRead,
   onWrite,
 }: {
   connected: boolean;
+  dummyConnected: boolean;
   data: EcuMapRead | null;
+  reading: boolean;
   writing: boolean;
   onRead: () => void;
   onWrite: (rpmLimit: number) => Promise<void>;
@@ -356,6 +365,37 @@ function RpmLimitPanel({
   const [value, setValue] = useState(data ? String(data.rpm_limit) : "");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!confirmOpen) {
+      returnFocusRef.current?.focus();
+      returnFocusRef.current = null;
+      return;
+    }
+    dialogRef.current?.querySelector<HTMLElement>("[data-dialog-cancel]")?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !saving) {
+        setConfirmOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const buttons = dialogRef.current?.querySelectorAll<HTMLElement>("button:not([disabled])");
+      if (!buttons?.length) return;
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [confirmOpen, saving]);
   useEffect(() => {
     setValue(data ? String(data.rpm_limit) : "");
     setError("");
@@ -371,9 +411,16 @@ function RpmLimitPanel({
       setError("Read a CRC-verified ECU map before changing the RPM limit.");
       return;
     }
-    if (!window.confirm(`Write the ${rpmLimit} RPM limit to ECU map ${data.core}? The calibration block will be replaced and CRC checked.`)) return;
-    setSaving(true);
     setError("");
+    returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setConfirmOpen(true);
+  };
+
+  const confirmSave = async () => {
+    const rpmLimit = Number(value);
+    if (!Number.isInteger(rpmLimit) || rpmLimit < 1000 || rpmLimit > 16000 || !data?.crc_valid || reading || writing) return;
+    setConfirmOpen(false);
+    setSaving(true);
     try {
       await onWrite(rpmLimit);
     } catch (cause) {
@@ -406,7 +453,7 @@ function RpmLimitPanel({
             max="16000"
             step="1"
             value={value}
-            disabled={!data || writing || saving}
+            disabled={!data || reading || writing || saving}
             onChange={(event) => setValue(event.target.value)}
           />
         </label>
@@ -418,15 +465,30 @@ function RpmLimitPanel({
       {error && <div className={ui("connect-error")} role="alert">{error}</div>}
       <div className={ui("settings-actions")}>
         <span>{data?.crc_valid ? "Requires a fresh verified read after reconnecting." : "Connect and read the ECU before writing."}</span>
-        {!data && connected && <Button variant="secondary" size="sm" disabled={writing} onClick={onRead}>Read ECU calibration</Button>}
+        {!data && connected && <Button variant="secondary" size="sm" disabled={reading || writing} onClick={onRead}>Read ECU calibration</Button>}
         <Button
           size="sm"
-          disabled={!connected || !data?.crc_valid || writing || saving || value === String(data?.rpm_limit ?? "")}
+          disabled={!connected || !data?.crc_valid || reading || writing || saving || value === String(data?.rpm_limit ?? "")}
           onClick={() => void save()}
         >
           {writing || saving ? "Writing and verifying…" : "Write RPM limit"}
         </Button>
       </div>
+      {confirmOpen && (
+        <div className={ui("confirm-backdrop")} onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setConfirmOpen(false); }}>
+          <section ref={dialogRef} className={ui("confirm-dialog")} role="alertdialog" aria-modal="true" aria-labelledby="rpm-write-title" aria-describedby="rpm-write-description">
+            <div className={ui("eyebrow")}>{dummyConnected ? "SIMULATED ECU WRITE" : "ECU CALIBRATION WRITE"}</div>
+            <h2 id="rpm-write-title" className={ui("confirm-title")}>Write {Number(value).toLocaleString()} RPM limit?</h2>
+            <p id="rpm-write-description" className={ui("confirm-description")}>
+              Map {data?.core} calibration will be updated and its CRC checked. Continue only if the correct ECU and map are connected.
+            </p>
+            <div className={ui("confirm-actions")}>
+              <Button data-dialog-cancel variant="secondary" disabled={saving} onClick={() => setConfirmOpen(false)}>Cancel</Button>
+              <Button disabled={saving || reading || writing} onClick={() => void confirmSave()}>{saving || writing ? "Writing and verifying…" : "Write RPM limit"}</Button>
+            </div>
+          </section>
+        </div>
+      )}
     </Card>
   );
 }

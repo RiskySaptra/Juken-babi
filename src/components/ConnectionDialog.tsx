@@ -1,4 +1,5 @@
 import { ui } from "../lib/ui";
+import { useEffect, useRef } from "react";
 import type { BluetoothDeviceInfo, PortInfo } from "../types";
 import { Cable, RefreshCw, X } from "lucide-react";
 import { Button } from "./ui/button";
@@ -33,6 +34,39 @@ type Props = {
 };
 
 export function ConnectionDialog(props: Props) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(props.onClose);
+  onCloseRef.current = props.onClose;
+  useEffect(() => {
+    if (!props.open) {
+      returnFocusRef.current?.focus();
+      returnFocusRef.current = null;
+      return;
+    }
+    returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialogRef.current?.querySelector<HTMLElement>("button:not([disabled]), input:not([disabled]), select:not([disabled])")?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = dialogRef.current?.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])");
+      if (!items?.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [props.open]);
   if (!props.open) return null;
   const selectedDevice = props.bluetoothDevices.find(
     (device) => device.address === props.selectedBluetoothAddress,
@@ -64,6 +98,7 @@ export function ConnectionDialog(props: Props) {
       }}
     >
       <div
+        ref={dialogRef}
         className={ui("connect-modal")}
         role="dialog"
         aria-modal="true"

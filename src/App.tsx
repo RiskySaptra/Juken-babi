@@ -62,6 +62,7 @@ function App() {
     injectorCurrentA: 0,
   });
   const [telemetryActive, setTelemetryActive] = useState(false);
+  const [telemetryUpdatedAt, setTelemetryUpdatedAt] = useState<number | null>(null);
   const [telemetryError, setTelemetryError] = useState("");
   const [showConnect, setShowConnect] = useState(false);
   const [transport, setTransport] = useState<"serial" | "bluetooth" | "tcp">(
@@ -92,9 +93,11 @@ function App() {
   useEffect(() => {
     if (!dummyConnected) {
       setTelemetryActive(false);
+      setTelemetryUpdatedAt(null);
       return;
     }
     setTelemetryActive(true);
+    setTelemetryUpdatedAt(Date.now());
     const timer = window.setInterval(() => {
       setTelemetry((current) => ({
         ...current,
@@ -108,6 +111,7 @@ function App() {
         fuelPumpCurrentA: Math.max(0.5, Math.min(2.5, current.fuelPumpCurrentA + (Math.random() - 0.5) * 0.04)),
         injectorCurrentA: Math.max(0.3, Math.min(3.0, current.injectorCurrentA + (Math.random() - 0.5) * 0.05)),
       }));
+      setTelemetryUpdatedAt(Date.now());
     }, 1200);
     return () => window.clearInterval(timer);
   }, [dummyConnected]);
@@ -122,7 +126,10 @@ function App() {
 
   useEffect(() => {
     if (!connected || dummyConnected || !isTauri()) {
-      if (!dummyConnected) setTelemetryActive(false);
+      if (!dummyConnected) {
+        setTelemetryActive(false);
+        setTelemetryUpdatedAt(null);
+      }
       return;
     }
     let active = true;
@@ -137,10 +144,12 @@ function App() {
         if (!active) return;
         setTelemetry(sample);
         setTelemetryActive(true);
+        setTelemetryUpdatedAt(Date.now());
         setTelemetryError("");
       } catch (error) {
         if (!active) return;
         setTelemetryActive(false);
+        setTelemetryUpdatedAt(null);
         setTelemetryError(String(error));
       } finally {
         inFlight = false;
@@ -276,7 +285,6 @@ function App() {
     }
     setIsReading(true);
     setReadError("");
-    setEcuData(null);
     addLog(`Starting read-only map and calibration request for map ID ${id}.`);
     try {
       const demo = Array.from({ length: 21 * 61 }, (_, index) => {
@@ -414,6 +422,7 @@ function App() {
     "Data logger": "Import and review local engine speed and throttle logs.",
     Settings: "Connection profile and ECU control workspace.",
   };
+  const connectionLabel = !connected ? "Disconnected" : dummyConnected ? "Simulator connected" : "ECU connected";
 
   return (
     <div className={ui("app-shell")}>
@@ -436,7 +445,7 @@ function App() {
                 item={item}
                 active={section}
                 onSelect={setSection}
-                status={item.label === "ECU maps" && ecuData ? "Read" : undefined}
+                status={item.label === "ECU maps" && ecuData ? ecuData.crc_valid ? "CRC OK" : "Check CRC" : undefined}
               />
             ))}
           </SidebarGroup>
@@ -454,14 +463,14 @@ function App() {
               <Activity className={ui("ecu-icon")} aria-hidden="true" />
             </span>
             <div className={ui("ecu-card-copy")}>
-              <b className={ui("ecu-card-title")}>{connected ? "ECU connected" : "ECU connection"}</b>
+              <b className={ui("ecu-card-title")}>{connected ? dummyConnected ? "Simulator connected" : "ECU connected" : "ECU connection"}</b>
               <small className={ui("ecu-card-detail")}>
                 {connected
                   ? ecuData
                   ? ecuData.crc_valid
                       ? "MAP CRC VERIFIED"
                       : "MAP CRC UNVERIFIED"
-                    : dummyConnected ? "JB-04 · READY TO READ" : "READY TO READ"
+                  : dummyConnected ? "Simulator · ready to read" : "Connected · ready to read"
                   : "No device connected"}
               </small>
             </div>
@@ -484,20 +493,20 @@ function App() {
           <div className={ui("top-actions")}>
             <Badge variant={connected ? "success" : "secondary"} className="max-[570px]:hidden">
               <i className={ui("connection-dot", connected && "ecu-online")} />
-              {connected ? dummyConnected ? "JUKEN ECU · ONLINE" : "Transport open" : "Disconnected"}
+              {connectionLabel}
             </Badge>
             <Button
               variant="secondary"
-              className="h-8 px-[11px] text-[10px]"
+              className="h-9 px-3 text-xs"
               disabled={isWriting || isReading}
               onClick={connected ? disconnect : openConnect}
             >
               {connected ? "Disconnect" : "Connect ECU"}
               <span>↗</span>
             </Button>
-            <button className={ui("avatar")} aria-label="User profile">
+            <span className={ui("avatar")} aria-hidden="true">
               RK
-            </button>
+            </span>
           </div>
         </header>
         <div className={ui("content", section === "ECU maps" && "ecu-maps-content")}>
@@ -505,7 +514,7 @@ function App() {
             <div>
               <div className={ui("eyebrow")}>
                 ECU WORKBENCH <span>•</span>{" "}
-                {connected ? dummyConnected ? "JUKEN ECU JB-04 · ONLINE" : "TRANSPORT OPEN" : "LOCAL DEMO"}
+                {connectionLabel.toUpperCase()}
               </div>
                 <h1 className={ui("page-title")}>{section}</h1>
                 <p className={ui("page-description")}>{pageDescription[section]}</p>
@@ -516,8 +525,7 @@ function App() {
             <div className={ui("notice-content")}>
               <b className={ui("notice-title")}>CRC-verified map write path</b>
               <span className={ui("notice-copy")}>
-                ECU map writes require a verified read and CRC confirmation.
-                Calibration controls require a verified read; hardware settings are not all implemented yet.
+                Map and RPM limit writes require a verified read and CRC confirmation. Other settings shown as previews stay local.
               </span>
             </div>
           </div>}
@@ -553,6 +561,7 @@ function App() {
               dummyConnected={dummyConnected}
               telemetry={telemetry}
               telemetryActive={telemetryActive}
+              telemetryUpdatedAt={telemetryUpdatedAt}
               telemetryError={telemetryError}
               onSaveSimulatedCalibration={saveSimulatedCalibration}
               data={ecuData}
@@ -568,7 +577,7 @@ function App() {
           )}
           <footer className={ui("bottom-status")}>
             <span className={ui("bottom-status-main")}>
-              <i className={ui("connection-dot", connected && "ecu-online")} /> SYSTEM READY
+              <i className={ui("connection-dot", connected && "ecu-online")} /> {isReading ? "READING ECU" : isWriting ? "WRITING ECU" : telemetryError ? "TELEMETRY ISSUE" : "READY"}
             </span>
             <span>
               ECU READ{" "}
@@ -581,7 +590,7 @@ function App() {
               </b>
             </span>
             <span>
-              ECU WRITES <b>MAP ONLY</b>
+              ECU WRITES <b>MAP + RPM LIMIT</b>
             </span>
             <span className={ui("bottom-right")}>
               JUKEN ECU STUDIO <b className={ui("bottom-version")}>v0.2.0</b>
