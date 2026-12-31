@@ -9,12 +9,14 @@ import {
   Gauge,
   Settings2,
   SlidersHorizontal,
+  Waves,
   Zap,
   type LucideIcon,
 } from "lucide-react";
 import { ConnectionDialog } from "./components/ConnectionDialog";
 import { FuelUsagePage } from "./components/FuelUsagePage";
 import { MapWorkspace } from "./components/MapWorkspace";
+import { LiveMappingPage } from "./components/LiveMappingPage";
 import { WorkspaceSection } from "./components/WorkspaceSection";
 import { Button } from "./components/ui/button";
 import { Badge } from "./components/ui/badge";
@@ -32,6 +34,7 @@ const navigation: Array<{ label: NavItem; icon: LucideIcon }> = [
   { label: "Fuel map", icon: Fuel },
   { label: "Ignition map", icon: Zap },
   { label: "Injector map", icon: Droplets },
+  { label: "Live mapping", icon: Waves },
   { label: "Calibration", icon: SlidersHorizontal },
   { label: "Fuel calculator", icon: Calculator },
   { label: "Data logger", icon: Activity },
@@ -39,7 +42,7 @@ const navigation: Array<{ label: NavItem; icon: LucideIcon }> = [
 ];
 
 const mapNavigation = navigation.slice(1, 4);
-const toolNavigation = navigation.slice(4, 7);
+const toolNavigation = navigation.slice(4, 8);
 
 const mapFields: Partial<Record<NavItem, MapField>> = {
   "Fuel map": "fuel_correction",
@@ -219,6 +222,7 @@ function App() {
     "Fuel map": "Read and inspect fuel correction or base fuel tables.",
     "Ignition map": "Inspect ignition timing values from the same ECU read.",
     "Injector map": "Inspect injection timing values from the same ECU read.",
+    "Live mapping": "Record wideband observations and build reviewable fuel correction bins.",
     Calibration: "Inspect start fuel and warm-up calibration arrays.",
     "Fuel calculator": "Estimate injector duty cycle and instantaneous fuel rate.",
     "Data logger": "Import and review local engine speed and throttle logs.",
@@ -257,7 +261,7 @@ function App() {
           </SidebarGroup>
         </nav>
         <div className={ui("sidebar-bottom")}>
-          <SidebarItem item={navigation[7]} active={section} onSelect={setSection} />
+          <SidebarItem item={navigation[8]} active={section} onSelect={setSection} />
           <div className={ui("sidebar-divider")} />
           <button className={ui("ecu-card")} onClick={connected ? disconnect : openConnect}>
             <span className={ui("ecu-icon-wrap")}>
@@ -330,7 +334,9 @@ function App() {
               </span>
             </div>
           </div>
-          {field ? (
+          {section === "Live mapping" ? (
+            <LiveMappingPage connected={connected} data={ecuData} reading={isReading} onConnect={openConnect} onRead={readEcu} onLog={addLog} />
+          ) : field ? (
             <MapWorkspace
               title={section}
               field={field}

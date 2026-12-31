@@ -190,6 +190,34 @@ export function LoggerWorkspace({ onLog }: { onLog: (message: string) => void })
     }
   };
 
+  const exportSession = () => {
+    if (active.source !== "csv") return;
+    const escapeCsv = (value: string | number) => {
+      const text = String(value);
+      return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+    const csv = [
+      "Time (s),RPM,Throttle (%)",
+      ...active.points.map((point) => [point.time.toFixed(3), point.rpm, point.throttle].map(escapeCsv).join(",")),
+    ].join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${active.name.replace(/\.csv$/i, "")}-export.csv`;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    onLog(`Exported ${active.name} as CSV.`);
+  };
+
+  const deleteSession = () => {
+    if (active.source !== "csv") return;
+    setPlaying(false);
+    setSavedSessions((current) => current.filter((session) => session.id !== active.id));
+    setActiveId(sampleSessions[0].id);
+    setPosition(0);
+    onLog(`Removed imported logger session ${active.name}.`);
+  };
+
   const rpmValues = active.points.map((point) => point.rpm);
   const rpmMin = Math.min(...rpmValues);
   const rpmMax = Math.max(...rpmValues);
@@ -316,6 +344,12 @@ export function LoggerWorkspace({ onLog }: { onLog: (message: string) => void })
           }}
         />
         <div className={ui("playback-controls")}>
+          {active.source === "csv" && (
+            <>
+              <Button variant="outline" size="sm" onClick={exportSession}>Export CSV</Button>
+              <Button variant="outline" size="sm" onClick={deleteSession}>Remove saved log</Button>
+            </>
+          )}
           <Button variant="secondary" size="sm" onClick={() => { setPosition(0); setPlaying(false); }}>
             <RotateCcw aria-hidden="true" /> Restart
           </Button>

@@ -48,9 +48,9 @@
     "semantic_hash": "efaad3fcd3eacd0dffad85be76b2bac4"
   },
   "src/App.tsx": {
-    "mtime": 1798690906.584808,
-    "seen": 1798691222.6041288,
-    "ast_hash": "b18505be75f03e7187ff6511a775c228",
+    "mtime": 1798691643.6365726,
+    "seen": 1798691689.0550308,
+    "ast_hash": "a83f4df1a59e92a66e54464571bfa86a",
     "semantic_hash": ""
   },
   "src/components/ConnectionDialog.tsx": {
@@ -120,9 +120,9 @@
     "semantic_hash": "0886aa887834a4f2d9ed50a80be0a656"
   },
   "src/lib/ui.ts": {
-    "mtime": 1798690948.249347,
-    "seen": 1798691222.6041367,
-    "ast_hash": "4377a5f0e63359d01d09745d4c2947f6",
+    "mtime": 1798691662.588498,
+    "seen": 1798691689.0550308,
+    "ast_hash": "ae0e990b98850830448bd7292612fe68",
     "semantic_hash": ""
   },
   "src/lib/utils.ts": {
@@ -138,10 +138,10 @@
     "semantic_hash": "ea7bebc824e5f67b3b9aef34cb4f9491"
   },
   "src/types.ts": {
-    "mtime": 1798632816.2226129,
-    "seen": 1798690396.1542559,
-    "ast_hash": "6983c0f10ed94f096881ac210dca0a13",
-    "semantic_hash": "6983c0f10ed94f096881ac210dca0a13"
+    "mtime": 1798691604.824308,
+    "seen": 1798691689.0550308,
+    "ast_hash": "5ba64e7a95c0c04996dce107f1237514",
+    "semantic_hash": ""
   },
   "src/vite-env.d.ts": {
     "mtime": 1798629580.1177173,
@@ -174,9 +174,9 @@
     "semantic_hash": ""
   },
   "src/components/LoggerWorkspace.tsx": {
-    "mtime": 1798690944.949823,
-    "seen": 1798691222.6041288,
-    "ast_hash": "416778517a3940bd220cdf3728d98c7c",
+    "mtime": 1798691349.226331,
+    "seen": 1798691357.7276232,
+    "ast_hash": "cac7ab5ecf838c594db8e89ee582f82a",
     "semantic_hash": ""
   },
   "AGENTS.md": {
@@ -303,6 +303,12 @@
     "mtime": 1798629580.1237118,
     "seen": 1798691222.6041367,
     "ast_hash": "f0402b67b6ce880f65666bb49e841696",
+    "semantic_hash": ""
+  },
+  "src/components/LiveMappingPage.tsx": {
+    "mtime": 1798691583.687613,
+    "seen": 1798691689.0550308,
+    "ast_hash": "3f778eeda5d33ec0fd0a209279dd9a4f",
     "semantic_hash": ""
   }
 }

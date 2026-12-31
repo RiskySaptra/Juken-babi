@@ -1,15 +1,17 @@
-# Juken ECU Studio prototype
+# Juken ECU Studio
 
-Windows-first Tauri 2 + Rust + React prototype. The UI has Overview, Fuel map, Ignition map, Injector map, Calibration, Fuel calculator, Data logger, and Settings workspaces. Sample tables and telemetry are illustrative. Sample maps and verified ECU reads can be edited as local drafts and exported as JSON; these are not legacy Juken map files.
+Windows-first Tauri 2 + Rust + React application for Juken ECU map inspection and local tuning workflows. The desktop app has Overview, Fuel map, Ignition map, Injector map, Live mapping, Calibration, Fuel calculator, Data logger, and Settings workspaces. Sample tables and telemetry are illustrative. ECU read snapshots and local drafts are kept separate from ECU writes; this build does not send map or settings writes.
 
 ## Run
 
 ```powershell
-npm install
-npm run tauri dev
+npm ci
+npm run desktop:dev
 ```
 
-`npm run dev` runs the browser preview; hardware access is only available inside the Tauri desktop app. Rust and the Windows build prerequisites for Tauri must be installed to build or run the desktop application.
+For a release build, run `npm run desktop:build`. Windows installers are written under `src-tauri/target/release/bundle/`. Install Rust, the Microsoft C++ build tools, and the Windows WebView2 runtime before building. `npm run dev` runs a browser preview; hardware access is available only in the Tauri desktop app.
+
+To try the packaged app, run `Juken ECU Studio_0.2.0_x64-setup.exe` from the `nsis` folder (or the MSI from the `msi` folder). Start with the demo workspaces. For an ECU read, connect the correct adapter, confirm its baud rate/IP settings, and read the map ID used by the legacy app.
 
 ## Physical connections
 
@@ -27,12 +29,17 @@ This read path is based on the provided legacy source but still needs a real Blu
 
 ## Data logger CSV playback
 
-The Data logger workspace imports local CSV files with `RPM` (or `Engine Speed`) and `Throttle` (or `TPS`) columns. An optional `Time`, `Elapsed Time`, or `Timestamp` column sets playback timing; without it, samples use one-second spacing. Imported sessions and their samples are stored in this browser profile for local playback. Proprietary JLG parsing and ECU logger downloads are not implemented.
+The Data logger workspace imports local CSV files with `RPM` (or `Engine Speed`) and `Throttle` (or `TPS`) columns. An optional `Time`, `Elapsed Time`, or `Timestamp` column sets playback timing; without it, samples use one-second spacing. Imported sessions and their samples are stored in this browser profile for local playback. Imported sessions can be exported or removed. Proprietary JLG parsing and ECU logger downloads are not implemented.
+
+## Live mapping workflow
+
+Live mapping currently guides a manual wideband workflow: connect, read a map with a matching CRC, record RPM/throttle/target AFR/measured AFR observations from external instruments, then review and export averaged correction estimates by RPM/throttle bin. Sensor streaming and automatic application to a map are not implemented. Review exported corrections before making any changes in another tool.
 
 ## Source layout
 
 - `src/App.tsx`: app state, navigation, and Tauri command calls.
 - `src/components/MapWorkspace.tsx`: shared fuel, ignition, and injector map editor.
+- `src/components/LiveMappingPage.tsx`: guided manual AFR mapping session and correction report.
 - `src/components/EcuReadView.tsx`: CRC status, raw tables, local draft editing, and export.
 - `src/components/ConnectionDialog.tsx`: serial/Bluetooth and TCP setup.
 - `src/components/WorkspaceSection.tsx`: overview, calibration, logger, and settings screens.

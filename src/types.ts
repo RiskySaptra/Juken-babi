@@ -3,6 +3,7 @@ export type NavItem =
   | "Fuel map"
   | "Ignition map"
   | "Injector map"
+  | "Live mapping"
   | "Calibration"
   | "Fuel calculator"
   | "Data logger"

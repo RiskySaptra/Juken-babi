@@ -1,7 +1,7 @@
 use std::{
     io::{ErrorKind, Read, Write},
     net::{TcpStream, ToSocketAddrs},
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -11,7 +11,7 @@ enum ActiveLink {
 }
 
 #[derive(Default)]
-struct EcuSession(Mutex<Option<ActiveLink>>);
+struct EcuSession(Arc<Mutex<Option<ActiveLink>>>);
 
 #[derive(serde::Serialize)]
 struct PortInfo {
@@ -399,59 +399,71 @@ async fn scan_bluetooth() -> Result<Vec<BluetoothDeviceInfo>, String> {
 }
 
 #[tauri::command]
-fn connect_serial(
+async fn connect_serial(
     session: tauri::State<'_, EcuSession>,
     port: String,
     baud_rate: u32,
 ) -> Result<String, String> {
-    let connection = serialport::new(&port, baud_rate)
-        .timeout(Duration::from_millis(200))
-        .open()
-        .map_err(|error| format!("Could not open {port}: {error}"))?;
-    let mut slot = session
-        .0
-        .lock()
-        .map_err(|_| "Session lock failed".to_string())?;
-    *slot = Some(ActiveLink::Serial(connection));
-    Ok(format!(
-        "Serial link opened on {port} at {baud_rate} baud. No ECU command sent."
-    ))
+    let session = Arc::clone(&session.0);
+    tauri::async_runtime::spawn_blocking(move || {
+        let connection = serialport::new(&port, baud_rate)
+            .timeout(Duration::from_millis(200))
+            .open()
+            .map_err(|error| format!("Could not open {port}: {error}"))?;
+        let mut slot = session
+            .lock()
+            .map_err(|_| "Session lock failed".to_string())?;
+        *slot = Some(ActiveLink::Serial(connection));
+        Ok(format!(
+            "Serial link opened on {port} at {baud_rate} baud. No ECU command sent."
+        ))
+    })
+    .await
+    .map_err(|error| format!("Serial connection worker failed: {error}"))?
 }
 
 #[tauri::command]
-fn connect_tcp(
+async fn connect_tcp(
     session: tauri::State<'_, EcuSession>,
     host: String,
     port: u16,
 ) -> Result<String, String> {
-    let address = format!("{host}:{port}")
-        .to_socket_addrs()
-        .map_err(|error| error.to_string())?
-        .next()
-        .ok_or_else(|| "Host did not resolve to an address".to_string())?;
-    let stream = TcpStream::connect_timeout(&address, Duration::from_secs(3))
-        .map_err(|error| format!("Could not open TCP link to {address}: {error}"))?;
-    stream
-        .set_read_timeout(Some(Duration::from_millis(200)))
-        .map_err(|error| error.to_string())?;
-    let mut slot = session
-        .0
-        .lock()
-        .map_err(|_| "Session lock failed".to_string())?;
-    *slot = Some(ActiveLink::Tcp(stream));
-    Ok(format!(
-        "TCP link opened to {address}. No ECU command sent."
-    ))
+    let session = Arc::clone(&session.0);
+    tauri::async_runtime::spawn_blocking(move || {
+        let address = format!("{host}:{port}")
+            .to_socket_addrs()
+            .map_err(|error| error.to_string())?
+            .next()
+            .ok_or_else(|| "Host did not resolve to an address".to_string())?;
+        let stream = TcpStream::connect_timeout(&address, Duration::from_secs(3))
+            .map_err(|error| format!("Could not open TCP link to {address}: {error}"))?;
+        stream
+            .set_read_timeout(Some(Duration::from_millis(200)))
+            .map_err(|error| error.to_string())?;
+        let mut slot = session
+            .lock()
+            .map_err(|_| "Session lock failed".to_string())?;
+        *slot = Some(ActiveLink::Tcp(stream));
+        Ok(format!(
+            "TCP link opened to {address}. No ECU command sent."
+        ))
+    })
+    .await
+    .map_err(|error| format!("TCP connection worker failed: {error}"))?
 }
 
 #[tauri::command]
-fn disconnect(session: tauri::State<'_, EcuSession>) -> Result<(), String> {
-    let mut slot = session
-        .0
-        .lock()
-        .map_err(|_| "Session lock failed".to_string())?;
-    *slot = None;
-    Ok(())
+async fn disconnect(session: tauri::State<'_, EcuSession>) -> Result<(), String> {
+    let session = Arc::clone(&session.0);
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut slot = session
+            .lock()
+            .map_err(|_| "Session lock failed".to_string())?;
+        *slot = None;
+        Ok(())
+    })
+    .await
+    .map_err(|error| format!("Disconnect worker failed: {error}"))?
 }
 
 #[tauri::command]
@@ -474,15 +486,22 @@ fn connection_status(session: tauri::State<'_, EcuSession>) -> Result<bool, Stri
 }
 
 #[tauri::command]
-fn read_ecu_map(session: tauri::State<'_, EcuSession>, core: u8) -> Result<EcuMapRead, String> {
-    let mut slot = session
-        .0
-        .lock()
-        .map_err(|_| "Session lock failed".to_string())?;
-    let link = slot
-        .as_mut()
-        .ok_or_else(|| "Connect to an ECU transport first".to_string())?;
-    read_map(link, core)
+async fn read_ecu_map(
+    session: tauri::State<'_, EcuSession>,
+    core: u8,
+) -> Result<EcuMapRead, String> {
+    let session = Arc::clone(&session.0);
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut slot = session
+            .lock()
+            .map_err(|_| "Session lock failed".to_string())?;
+        let link = slot
+            .as_mut()
+            .ok_or_else(|| "Connect to an ECU transport first".to_string())?;
+        read_map(link, core)
+    })
+    .await
+    .map_err(|error| format!("ECU read worker failed: {error}"))?
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
