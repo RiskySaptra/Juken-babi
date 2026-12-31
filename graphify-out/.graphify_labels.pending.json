@@ -2,7 +2,7 @@
   "0": "App.tsx",
   "1": "lib.rs",
   "2": "package.json",
-  "3": "card.tsx",
+  "3": "dependencies",
   "4": "compilerOptions",
   "5": "tauri.conf.json",
   "6": "Juken ECU app rebuild brief",
@@ -15,6 +15,5 @@
   "13": "vite-env.d.ts",
   "14": "WorkspaceSection.tsx",
   "15": "Juken ECU Studio prototype",
-  "16": "AGENTS.md",
-  "17": "devDependencies"
+  "16": "AGENTS.md"
 }

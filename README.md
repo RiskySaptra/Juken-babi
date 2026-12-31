@@ -11,6 +11,21 @@ npm run desktop:dev
 
 For a release build, run `npm run desktop:build`. Windows installers are written under `src-tauri/target/release/bundle/`. Install Rust, the Microsoft C++ build tools, and the Windows WebView2 runtime before building. `npm run dev` runs a browser preview; hardware access is available only in the Tauri desktop app.
 
+## Fedora RPM build
+
+The **Fedora RPM** GitHub Actions workflow builds an x86_64 RPM in a Fedora 45 environment on pushes, pull requests, or manual dispatch. Download the `juken-ecu-studio-fedora-45-x86_64` artifact from the completed workflow run. Building on Fedora 45 targets Fedora 45 and newer; build on an older supported Fedora release if you need the RPM to run on that release.
+
+To build locally on Fedora 45, install the Tauri Linux dependencies and run the RPM bundler:
+
+```bash
+sudo dnf install gcc gcc-c++ make pkgconf-pkg-config webkit2gtk4.1-devel openssl-devel systemd-devel libappindicator-gtk3-devel librsvg2-devel libxdo-devel rpm-build file curl nodejs npm
+rustup toolchain install stable
+npm ci
+npx tauri build --bundles rpm
+```
+
+The RPM is written to `src-tauri/target/release/bundle/rpm/`.
+
 To try the packaged app, run `Juken ECU Studio_0.2.0_x64-setup.exe` from the `nsis` folder (or the MSI from the `msi` folder). Start with the demo workspaces. For an ECU read, connect the correct adapter, confirm its baud rate/IP settings, and read the map ID used by the legacy app.
 
 ## Physical connections

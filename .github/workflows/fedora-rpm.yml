@@ -1,0 +1,47 @@
+name: Fedora RPM
+
+on:
+  workflow_dispatch:
+  push:
+  pull_request:
+
+jobs:
+  build-rpm:
+    name: Build x86_64 RPM on Fedora 45
+    runs-on: ubuntu-latest
+    container: fedora:45
+    steps:
+      - name: Install Tauri Linux build dependencies
+        run: |
+          dnf install -y \
+            gcc gcc-c++ make pkgconf-pkg-config \
+            webkit2gtk4.1-devel openssl-devel systemd-devel \
+            libappindicator-gtk3-devel librsvg2-devel libxdo-devel \
+            rpm-build file curl
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build RPM
+        run: npx tauri build --bundles rpm
+
+      - name: Upload RPM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: juken-ecu-studio-fedora-45-x86_64
+          path: src-tauri/target/release/bundle/rpm/*.rpm
+          if-no-files-found: error
+          retention-days: 14
