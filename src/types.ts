@@ -4,6 +4,7 @@ export type NavItem =
   | "Ignition map"
   | "Injector map"
   | "Calibration"
+  | "Fuel calculator"
   | "Data logger"
   | "Settings";
 export type MapField =
@@ -14,6 +15,13 @@ export type MapField =
   | "fuel_correction_tb";
 
 export type PortInfo = { name: string; description?: string };
+export type BluetoothDeviceInfo = {
+  name: string;
+  address: string;
+  paired: boolean;
+  connected: boolean;
+  com_ports: string[];
+};
 
 export type EcuMapRead = {
   core: number;

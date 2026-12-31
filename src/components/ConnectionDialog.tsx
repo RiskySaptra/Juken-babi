@@ -1,8 +1,12 @@
-import type { PortInfo } from "../types";
+import { ui } from "../lib/ui";
+import type { BluetoothDeviceInfo, PortInfo } from "../types";
+import { Cable, RefreshCw, X } from "lucide-react";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
 
 type Props = {
   open: boolean;
-  transport: "serial" | "tcp";
+  transport: "serial" | "bluetooth" | "tcp";
   ports: PortInfo[];
   port: string;
   baudRate: string;
@@ -10,11 +14,17 @@ type Props = {
   tcpPort: string;
   error: string;
   desktop: boolean;
-  onTransport: (value: "serial" | "tcp") => void;
+  bluetoothDevices: BluetoothDeviceInfo[];
+  selectedBluetoothAddress: string;
+  scanningBluetooth: boolean;
+  bluetoothScanError: string;
+  onTransport: (value: "serial" | "bluetooth" | "tcp") => void;
   onPort: (value: string) => void;
   onBaudRate: (value: string) => void;
   onHost: (value: string) => void;
   onTcpPort: (value: string) => void;
+  onBluetoothDevice: (value: string) => void;
+  onScanBluetooth: () => void;
   onRefresh: () => void;
   onClose: () => void;
   onConnect: () => void;
@@ -22,76 +32,116 @@ type Props = {
 
 export function ConnectionDialog(props: Props) {
   if (!props.open) return null;
+  const selectedDevice = props.bluetoothDevices.find(
+    (device) => device.address === props.selectedBluetoothAddress,
+  );
+  const mappedBluetoothPorts = selectedDevice?.com_ports ?? [];
+  const portChoices =
+    props.transport === "bluetooth" && mappedBluetoothPorts.length > 0
+      ? mappedBluetoothPorts.map((name) => ({
+          name,
+          description: "Matched to selected Bluetooth device",
+        }))
+      : props.ports;
   const canOpen =
-    props.transport === "serial"
-      ? props.desktop && props.port.length > 0
-      : props.desktop &&
+    props.transport === "tcp"
+      ? props.desktop &&
         props.host.trim().length > 0 &&
         Number.isInteger(Number(props.tcpPort)) &&
         Number(props.tcpPort) >= 1 &&
-        Number(props.tcpPort) <= 65535;
+        Number(props.tcpPort) <= 65535
+      : props.desktop &&
+        props.port.length > 0 &&
+        (props.transport === "serial" ||
+          props.selectedBluetoothAddress.length > 0);
   return (
     <div
-      className="modal-backdrop"
+      className={ui("modal-backdrop")}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) props.onClose();
       }}
     >
       <div
-        className="connect-modal"
+        className={ui("connect-modal")}
         role="dialog"
         aria-modal="true"
         aria-labelledby="connect-title"
       >
-        <div className="modal-head">
+        <div className={ui("modal-head")}>
           <div>
-            <div className="eyebrow">DEVICE CONNECTION</div>
-            <h2 id="connect-title">Connect to ECU</h2>
-            <p>
+            <div className={ui("connection-kicker")}>
+              <Cable aria-hidden="true" /> DEVICE CONNECTION
+            </div>
+            <h2 id="connect-title" className={ui("panel-title")}>Connect to ECU</h2>
+            <p className={ui("modal-copy")}>
               Open the transport first. Then read the ECU from a map workspace.
             </p>
           </div>
           <button
-            className="modal-close"
+            className={ui("modal-close")}
             onClick={props.onClose}
             aria-label="Close"
           >
-            ×
+            <X aria-hidden="true" />
           </button>
         </div>
-        <div className="transport-tabs">
+        <div className={ui("transport-tabs")} role="group" aria-label="Connection type">
           <button
-            className={props.transport === "serial" ? "chosen" : ""}
-            onClick={() => props.onTransport("serial")}
+            className={ui("transport-tab", props.transport === "bluetooth" && "transport-tab-active")}
+            onClick={() => props.onTransport("bluetooth")}
+            aria-pressed={props.transport === "bluetooth"}
           >
-            Serial / Bluetooth
+            Bluetooth
           </button>
           <button
-            className={props.transport === "tcp" ? "chosen" : ""}
+            className={ui("transport-tab", props.transport === "serial" && "transport-tab-active")}
+            onClick={() => props.onTransport("serial")}
+            aria-pressed={props.transport === "serial"}
+          >
+            USB serial
+          </button>
+          <button
+            className={ui("transport-tab", props.transport === "tcp" && "transport-tab-active")}
             onClick={() => props.onTransport("tcp")}
+            aria-pressed={props.transport === "tcp"}
           >
             Wi-Fi / TCP
           </button>
         </div>
-        {props.transport === "serial" ? (
+        {props.transport !== "tcp" ? (
           <>
-            <label className="field-label" htmlFor="serial-port">
-              SERIAL PORT · USB OR PAIRED BLUETOOTH
+            {props.transport === "bluetooth" && (
+              <BluetoothScanPanel
+                devices={props.bluetoothDevices}
+                selectedAddress={props.selectedBluetoothAddress}
+                scanning={props.scanningBluetooth}
+                error={props.bluetoothScanError}
+                onSelect={props.onBluetoothDevice}
+                onScan={props.onScanBluetooth}
+              />
+            )}
+            <label className={ui("field-label")} htmlFor="serial-port">
+              {props.transport === "bluetooth"
+                ? mappedBluetoothPorts.length > 0
+                  ? "MATCHED BLUETOOTH COM PORT"
+                  : "OUTGOING BLUETOOTH COM PORT"
+                : "USB SERIAL COM PORT"}
             </label>
-            <div className="port-row">
+            <div className={ui("port-row")}>
               <select
                 id="serial-port"
+                className={ui("form-select")}
                 value={props.port}
                 onChange={(event) => props.onPort(event.target.value)}
               >
                 <option value="">
                   {props.desktop
-                    ? props.ports.length
+                    ? portChoices.length
                       ? "Select a port"
                       : "No serial ports found"
                     : "Desktop app required"}
                 </option>
-                {props.ports.map((item) => (
+                {portChoices.map((item) => (
                   <option key={item.name} value={item.name}>
                     {item.name}
                     {item.description ? ` — ${item.description}` : ""}
@@ -99,18 +149,19 @@ export function ConnectionDialog(props: Props) {
                 ))}
               </select>
               <button
-                className="refresh-btn"
+                className={ui("refresh-btn")}
                 onClick={props.onRefresh}
                 aria-label="Refresh ports"
               >
-                ↻
+                <RefreshCw aria-hidden="true" />
               </button>
             </div>
-            <label className="field-label" htmlFor="baud-rate">
+            <label className={ui("field-label")} htmlFor="baud-rate">
               BAUD RATE
             </label>
             <select
               id="baud-rate"
+              className={ui("form-select")}
               value={props.baudRate}
               onChange={(event) => props.onBaudRate(event.target.value)}
             >
@@ -118,53 +169,124 @@ export function ConnectionDialog(props: Props) {
               <option value="460800">460800 · Logger mode</option>
               <option value="115200">115200 · Common adapter</option>
             </select>
-            <div className="connect-help">
-              For Bluetooth, pair in Windows Settings first and choose the
-              adapter's outgoing COM port.
+            <div className={ui("connect-help")}>
+              {props.transport === "bluetooth"
+                ? mappedBluetoothPorts.length === 1
+                  ? "Matched automatically from the selected device's Bluetooth address."
+                  : mappedBluetoothPorts.length > 1
+                    ? "Several outgoing COM ports match this device. Choose the one configured for the ECU."
+                    : "No automatic COM match found. Pair the ECU in Windows Settings, then select its outgoing port above."
+                : "Select the COM port created by your USB serial adapter."}
             </div>
           </>
         ) : (
           <>
-            <label className="field-label" htmlFor="ecu-host">
+            <label className={ui("field-label")} htmlFor="ecu-host">
               ECU / ADAPTER IP ADDRESS
             </label>
-            <input
+            <Input
               id="ecu-host"
-              className="text-field"
+              className={ui("text-field")}
               value={props.host}
               onChange={(event) => props.onHost(event.target.value)}
               placeholder="192.168.2.6"
             />
-            <label className="field-label" htmlFor="ecu-tcp-port">
+            <label className={ui("field-label")} htmlFor="ecu-tcp-port">
               TCP PORT
             </label>
-            <input
+            <Input
               id="ecu-tcp-port"
-              className="text-field"
+              className={ui("text-field")}
               value={props.tcpPort}
               onChange={(event) => props.onTcpPort(event.target.value)}
               inputMode="numeric"
             />
-            <div className="connect-help">
+            <div className={ui("connect-help")}>
               The legacy app defaults to 192.168.2.6:80. Confirm this address
               for your adapter.
             </div>
           </>
         )}
-        {props.error && <div className="connect-error">{props.error}</div>}
-        <div className="modal-actions">
-          <button className="btn subtle" onClick={props.onClose}>
+        {props.error && <div className={ui("connect-error")}>{props.error}</div>}
+        <div className={ui("modal-actions")}>
+          <Button variant="secondary" onClick={props.onClose}>
             Cancel
-          </button>
-          <button
-            className="btn primary"
+          </Button>
+          <Button
             disabled={!canOpen}
             onClick={props.onConnect}
           >
             Open link
-          </button>
+          </Button>
         </div>
       </div>
     </div>
+  );
+}
+
+function BluetoothScanPanel({
+  devices,
+  selectedAddress,
+  scanning,
+  error,
+  onSelect,
+  onScan,
+}: {
+  devices: BluetoothDeviceInfo[];
+  selectedAddress: string;
+  scanning: boolean;
+  error: string;
+  onSelect: (address: string) => void;
+  onScan: () => void;
+}) {
+  return (
+    <section className={ui("bluetooth-scan-panel")}>
+      <div className={ui("bluetooth-scan-head")}>
+        <div className={ui("bluetooth-scan-title")}>
+          <b>Nearby and paired devices</b>
+          <p>Classic Bluetooth scan · RFCOMM</p>
+        </div>
+        <Button variant="secondary" size="sm" disabled={scanning} onClick={onScan}>
+          {scanning ? "Scanning…" : "Scan devices"}
+        </Button>
+      </div>
+      {devices.length > 0 && (
+        <div className={ui("bluetooth-device-list")}>
+          {devices.map((device) => (
+            <button
+              key={device.address}
+              className={ui("bluetooth-device", selectedAddress === device.address && "bluetooth-device-selected")}
+              onClick={() => onSelect(device.address)}
+            >
+              <span className={ui("bluetooth-symbol")}>ᛒ</span>
+              <span className={ui("bluetooth-device-main")}>
+                <b>{device.name}</b>
+                <small>{device.address}</small>
+              </span>
+              <span className={ui("bluetooth-state")}>
+                {device.com_ports.length > 0
+                  ? device.com_ports.join(", ")
+                  : device.connected
+                    ? "CONNECTED · NO COM"
+                    : device.paired
+                      ? "PAIRED · NO COM"
+                      : "VISIBLE · NO COM"}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      {!scanning && devices.length === 0 && (
+        <div className={ui("bluetooth-empty")}>
+          Run a scan to look for classic Bluetooth devices. Pair the ECU adapter
+          in Windows before opening its COM link.
+        </div>
+      )}
+      {error && <div className={ui("connect-error")}>{error}</div>}
+      <div className={ui("bluetooth-scan-note")}>
+        A single Windows-matched COM port is selected automatically. This scan
+        does not pair devices or find Bluetooth LE devices.
+      </div>
+    </section>
   );
 }

@@ -1,6 +1,6 @@
 # Juken ECU Studio prototype
 
-Windows-first Tauri 2 + Rust + React prototype. The UI has Overview, Fuel map, Ignition map, Injector map, Calibration, Data logger, and Settings workspaces. Sample tables and telemetry are illustrative. Sample maps and verified ECU reads can be edited as local drafts and exported as JSON; these are not legacy Juken map files.
+Windows-first Tauri 2 + Rust + React prototype. The UI has Overview, Fuel map, Ignition map, Injector map, Calibration, Fuel calculator, Data logger, and Settings workspaces. Sample tables and telemetry are illustrative. Sample maps and verified ECU reads can be edited as local drafts and exported as JSON; these are not legacy Juken map files.
 
 ## Run
 
@@ -14,7 +14,7 @@ npm run tauri dev
 ## Physical connections
 
 - **USB serial:** install the adapter's Windows driver, connect the cable, then select its COM port in Connect ECU. The legacy app uses 57600 baud, 8 data bits, no parity, 1 stop bit as its normal default. Logger workflows also switch to 460800 baud in the legacy source. Confirm the adapter and ECU firmware settings before using either value.
-- **Bluetooth:** pair the ECU's Bluetooth serial adapter using Windows Settings first. In Device Manager, check Ports (COM & LPT) for its outgoing COM port. Select that port in the Serial / Bluetooth tab. This prototype supports Bluetooth adapters exposed as a classic RFCOMM serial COM port; Bluetooth LE GATT is not implemented. The app does not discover or pair Bluetooth devices itself; it opens the Windows serial COM endpoint.
+- **Bluetooth:** select the Bluetooth tab and scan for nearby/remembered classic Bluetooth devices. Select the ECU adapter; the app matches its address to Windows' RFCOMM port registration and auto-selects a unique outgoing COM port. Pair it in Windows Settings first if needed. If Windows has multiple or no matching ports, choose one manually from the listed candidates. This prototype supports classic RFCOMM serial COM ports; Bluetooth LE GATT is not implemented.
 - **ECU Wi-Fi:** join the ECU adapter's Wi-Fi network in Windows, then use Wi-Fi / TCP. The legacy app contains a default of `192.168.2.6:80`; verify this for the ECU adapter in use.
 
 Opening a serial or TCP transport verifies only that Windows can open the link. The read-only map slice below then sends the legacy map/calibration requests. ECU writes remain unimplemented.
@@ -32,6 +32,7 @@ This read path is based on the provided legacy source but still needs a real Blu
 - `src/components/EcuReadView.tsx`: CRC status, raw tables, local draft editing, and export.
 - `src/components/ConnectionDialog.tsx`: serial/Bluetooth and TCP setup.
 - `src/components/WorkspaceSection.tsx`: overview, calibration, logger, and settings screens.
+- `src/components/FuelUsagePage.tsx`: instantaneous injector flow and duty cycle estimate.
 - `src/data/demoMap.ts` and `src/types.ts`: preview table data and shared UI types.
 - `src/App.css`: shared layout and component styles.
 - `src-tauri/src/lib.rs`: serial/TCP transport and read-only protocol code.

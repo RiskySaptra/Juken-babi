@@ -1,20 +1,45 @@
-import { useState } from "react";
+import { ui } from "./lib/ui";
+import { useState, type ReactNode } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import {
+  Activity,
+  Calculator,
+  Droplets,
+  Fuel,
+  Gauge,
+  Settings2,
+  SlidersHorizontal,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import { ConnectionDialog } from "./components/ConnectionDialog";
+import { FuelUsagePage } from "./components/FuelUsagePage";
 import { MapWorkspace } from "./components/MapWorkspace";
 import { WorkspaceSection } from "./components/WorkspaceSection";
-import type { EcuMapRead, MapField, NavItem, PortInfo } from "./types";
+import { Button } from "./components/ui/button";
+import { Badge } from "./components/ui/badge";
+import type {
+  BluetoothDeviceInfo,
+  EcuMapRead,
+  MapField,
+  NavItem,
+  PortInfo,
+} from "./types";
 import "./App.css";
 
-const navigation: Array<{ label: NavItem; icon: string }> = [
-  { label: "Overview", icon: "◫" },
-  { label: "Fuel map", icon: "▦" },
-  { label: "Ignition map", icon: "⌁" },
-  { label: "Injector map", icon: "◉" },
-  { label: "Calibration", icon: "⏱" },
-  { label: "Data logger", icon: "◷" },
-  { label: "Settings", icon: "⚙" },
+const navigation: Array<{ label: NavItem; icon: LucideIcon }> = [
+  { label: "Overview", icon: Gauge },
+  { label: "Fuel map", icon: Fuel },
+  { label: "Ignition map", icon: Zap },
+  { label: "Injector map", icon: Droplets },
+  { label: "Calibration", icon: SlidersHorizontal },
+  { label: "Fuel calculator", icon: Calculator },
+  { label: "Data logger", icon: Activity },
+  { label: "Settings", icon: Settings2 },
 ];
+
+const mapNavigation = navigation.slice(1, 4);
+const toolNavigation = navigation.slice(4, 7);
 
 const mapFields: Partial<Record<NavItem, MapField>> = {
   "Fuel map": "fuel_correction",
@@ -26,9 +51,17 @@ function App() {
   const [section, setSection] = useState<NavItem>("Fuel map");
   const [connected, setConnected] = useState(false);
   const [showConnect, setShowConnect] = useState(false);
-  const [transport, setTransport] = useState<"serial" | "tcp">("serial");
+  const [transport, setTransport] = useState<"serial" | "bluetooth" | "tcp">(
+    "bluetooth",
+  );
   const [ports, setPorts] = useState<PortInfo[]>([]);
   const [selectedPort, setSelectedPort] = useState("");
+  const [bluetoothDevices, setBluetoothDevices] = useState<
+    BluetoothDeviceInfo[]
+  >([]);
+  const [selectedBluetoothAddress, setSelectedBluetoothAddress] = useState("");
+  const [scanningBluetooth, setScanningBluetooth] = useState(false);
+  const [bluetoothScanError, setBluetoothScanError] = useState("");
   const [baudRate, setBaudRate] = useState("57600");
   const [host, setHost] = useState("192.168.2.6");
   const [tcpPort, setTcpPort] = useState("80");
@@ -72,8 +105,14 @@ function App() {
         throw new Error(
           "Hardware links are available in the Tauri desktop app. The browser preview stays in demo mode.",
         );
-      if (transport === "serial" && !selectedPort)
-        throw new Error("Select the Bluetooth or USB serial COM port first.");
+      if (transport !== "tcp" && !selectedPort)
+        throw new Error(
+          transport === "bluetooth"
+            ? "Select the outgoing Bluetooth COM port first."
+            : "Select the USB serial COM port first.",
+        );
+      if (transport === "bluetooth" && !selectedBluetoothAddress)
+        throw new Error("Scan and select the Bluetooth ECU adapter first.");
       if (
         transport === "tcp" &&
         (!Number.isInteger(Number(tcpPort)) ||
@@ -82,7 +121,7 @@ function App() {
       )
         throw new Error("TCP port must be a whole number from 1 to 65535.");
       const message =
-        transport === "serial"
+        transport !== "tcp"
           ? await invoke<string>("connect_serial", {
               port: selectedPort,
               baudRate: Number(baudRate),
@@ -99,6 +138,38 @@ function App() {
       setConnectError(String(error));
       addLog(`Connection failed: ${String(error)}`);
     }
+  };
+
+  const scanBluetooth = async () => {
+    if (!isTauri()) {
+      setBluetoothScanError(
+        "Bluetooth scanning is available in the Tauri desktop app.",
+      );
+      return;
+    }
+    setScanningBluetooth(true);
+    setBluetoothScanError("");
+    setSelectedBluetoothAddress("");
+    try {
+      const found = await invoke<BluetoothDeviceInfo[]>("scan_bluetooth");
+      setBluetoothDevices(found);
+      addLog(`Bluetooth scan finished: ${found.length} classic devices found.`);
+      if (found.length === 0)
+        setBluetoothScanError(
+          "No classic Bluetooth devices found. Put the ECU adapter in pairing mode and scan again.",
+        );
+    } catch (error) {
+      setBluetoothScanError(String(error));
+      addLog(`Bluetooth scan failed: ${String(error)}`);
+    } finally {
+      setScanningBluetooth(false);
+    }
+  };
+
+  const selectBluetoothDevice = (address: string) => {
+    setSelectedBluetoothAddress(address);
+    const device = bluetoothDevices.find((item) => item.address === address);
+    setSelectedPort(device?.com_ports.length === 1 ? device.com_ports[0] : "");
   };
 
   const disconnect = async () => {
@@ -149,95 +220,111 @@ function App() {
     "Ignition map": "Inspect ignition timing values from the same ECU read.",
     "Injector map": "Inspect injection timing values from the same ECU read.",
     Calibration: "Inspect start fuel and warm-up calibration arrays.",
+    "Fuel calculator": "Estimate injector duty cycle and instantaneous fuel rate.",
     "Data logger": "Logger download and playback workspace.",
     Settings: "Connection profile and ECU control workspace.",
   };
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-mark">J</div>
-          <div>
-            <b>JUKEN</b>
-            <small>ECU STUDIO</small>
+    <div className={ui("app-shell")}>
+      <aside className={ui("sidebar")}>
+        <div className={ui("brand-wrap")}>
+          <div className={ui("brand-mark")}>J</div>
+          <div className={ui("brand-copy")}>
+            <b>JUKEN Babi</b>
+            <p>ECU STUDIO</p>
           </div>
         </div>
-        <div className="side-label">WORKSPACE</div>
-        <nav aria-label="Main workspace">
-          {navigation.map((item) => (
-            <button
-              key={item.label}
-              className={`nav-item ${section === item.label ? "active" : ""}`}
-              onClick={() => setSection(item.label)}
-            >
-              <span className="nav-icon">{item.icon}</span>
-              <span>{item.label}</span>
-              {item.label === "Fuel map" && ecuData && (
-                <span className="nav-dot" />
-              )}
-            </button>
-          ))}
+        <nav className={ui("sidebar-nav")} aria-label="Main workspace">
+          <SidebarGroup label="Workspace">
+            <SidebarItem item={navigation[0]} active={section} onSelect={setSection} />
+          </SidebarGroup>
+          <SidebarGroup label="ECU maps">
+            {mapNavigation.map((item) => (
+              <SidebarItem
+                key={item.label}
+                item={item}
+                active={section}
+                onSelect={setSection}
+                status={item.label === "Fuel map" && ecuData ? "Read" : undefined}
+              />
+            ))}
+          </SidebarGroup>
+          <SidebarGroup label="Tools">
+            {toolNavigation.map((item) => (
+              <SidebarItem key={item.label} item={item} active={section} onSelect={setSection} />
+            ))}
+          </SidebarGroup>
         </nav>
-        <div className="sidebar-bottom">
-          <div className="ecu-card">
-            <span className={`ecu-dot ${connected ? "ecu-dot-online" : ""}`} />
-            <div>
-              <b>{connected ? "Transport open" : "No ECU connected"}</b>
-              <small>
+        <div className={ui("sidebar-bottom")}>
+          <SidebarItem item={navigation[7]} active={section} onSelect={setSection} />
+          <div className={ui("sidebar-divider")} />
+          <button className={ui("ecu-card")} onClick={connected ? disconnect : openConnect}>
+            <span className={ui("ecu-icon-wrap")}>
+              <Activity className={ui("ecu-icon")} aria-hidden="true" />
+            </span>
+            <div className={ui("ecu-card-copy")}>
+              <b className={ui("ecu-card-title")}>{connected ? "ECU connected" : "ECU connection"}</b>
+              <small className={ui("ecu-card-detail")}>
                 {connected
                   ? ecuData
                     ? ecuData.crc_valid
                       ? "ECU READ VERIFIED"
                       : "ECU READ UNVERIFIED"
                     : "READY TO READ"
-                  : "Connect to get started"}
+                  : "No device connected"}
               </small>
             </div>
-          </div>
-          <div className="side-footer">
-            Juken ECU Studio <span>Prototype 0.2</span>
+            <span className={ui("ecu-status", connected && "ecu-status-online")}>
+              {connected ? "Online" : "Offline"}
+            </span>
+          </button>
+          <div className={ui("side-footer")}>
+            <span>Juken ECU Studio</span>
+            <span className={ui("side-version")}>v0.2</span>
           </div>
         </div>
       </aside>
 
-      <main className="main-area">
-        <header className="topbar">
-          <div className="crumb">
-            WORKSPACE <span>/</span> <b>{section.toUpperCase()}</b>
+      <main className={ui("main-area")}>
+        <header className={ui("topbar")}>
+          <div className={ui("crumb")}>
+            WORKSPACE <span className={ui("crumb-sep")}>/</span> <b className={ui("crumb-current")}>{section.toUpperCase()}</b>
           </div>
-          <div className="top-actions">
-            <span className={`connection-pill ${connected ? "online" : ""}`}>
-              <i /> {connected ? "Transport open" : "Disconnected"}
-            </span>
-            <button
-              className="connect-btn"
+          <div className={ui("top-actions")}>
+            <Badge variant={connected ? "success" : "secondary"} className="max-[570px]:hidden">
+              <i className={ui("connection-dot", connected && "ecu-online")} />
+              {connected ? "Transport open" : "Disconnected"}
+            </Badge>
+            <Button
+              variant="secondary"
+              className="h-8 px-[11px] text-[10px]"
               onClick={connected ? disconnect : openConnect}
             >
               {connected ? "Disconnect" : "Connect ECU"}
               <span>↗</span>
-            </button>
-            <button className="avatar" aria-label="User profile">
+            </Button>
+            <button className={ui("avatar")} aria-label="User profile">
               RK
             </button>
           </div>
         </header>
-        <div className="content">
-          <div className="page-heading">
+        <div className={ui("content")}>
+          <div className={ui("page-heading")}>
             <div>
-              <div className="eyebrow">
+              <div className={ui("eyebrow")}>
                 ECU WORKBENCH <span>•</span>{" "}
                 {connected ? "TRANSPORT OPEN" : "LOCAL DEMO"}
               </div>
-              <h1>{section}</h1>
-              <p>{pageDescription[section]}</p>
+                <h1 className={ui("page-title")}>{section}</h1>
+                <p className={ui("page-description")}>{pageDescription[section]}</p>
             </div>
           </div>
-          <div className="notice">
-            <span className="notice-icon">i</span>
-            <div>
-              <b>Read-only ECU path</b>
-              <span>
+          <div className={ui("notice")}>
+            <span className={ui("notice-icon")}>i</span>
+            <div className={ui("notice-content")}>
+              <b className={ui("notice-title")}>Read-only ECU path</b>
+              <span className={ui("notice-copy")}>
                 Sample preview cells stay local. ECU reads are shown raw with
                 CRC status; writes are disabled.
               </span>
@@ -257,11 +344,16 @@ function App() {
               onRead={readEcu}
               onLog={addLog}
             />
+          ) : section === "Fuel calculator" ? (
+            <FuelUsagePage />
           ) : (
             <WorkspaceSection
               section={
                 section as
-                  "Overview" | "Calibration" | "Data logger" | "Settings"
+                  | "Overview"
+                  | "Calibration"
+                  | "Data logger"
+                  | "Settings"
               }
               connected={connected}
               data={ecuData}
@@ -273,9 +365,9 @@ function App() {
               onNavigate={setSection}
             />
           )}
-          <footer className="bottom-status">
-            <span>
-              <i /> SYSTEM READY
+          <footer className={ui("bottom-status")}>
+            <span className={ui("bottom-status-main")}>
+              <i className={ui("connection-dot", connected && "ecu-online")} /> SYSTEM READY
             </span>
             <span>
               ECU READ{" "}
@@ -290,8 +382,8 @@ function App() {
             <span>
               WRITES <b>DISABLED</b>
             </span>
-            <span className="bottom-right">
-              JUKEN ECU STUDIO <b>v0.2.0</b>
+            <span className={ui("bottom-right")}>
+              JUKEN ECU STUDIO <b className={ui("bottom-version")}>v0.2.0</b>
             </span>
           </footer>
         </div>
@@ -307,6 +399,12 @@ function App() {
         tcpPort={tcpPort}
         error={connectError}
         desktop={isTauri()}
+        bluetoothDevices={bluetoothDevices}
+        selectedBluetoothAddress={selectedBluetoothAddress}
+        scanningBluetooth={scanningBluetooth}
+        bluetoothScanError={bluetoothScanError}
+        onBluetoothDevice={selectBluetoothDevice}
+        onScanBluetooth={scanBluetooth}
         onTransport={setTransport}
         onPort={setSelectedPort}
         onBaudRate={setBaudRate}
@@ -317,6 +415,42 @@ function App() {
         onConnect={connect}
       />
     </div>
+  );
+}
+
+function SidebarGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <section className={ui("sidebar-group")} aria-label={label}>
+      <h2 className={ui("sidebar-group-label")}>{label}</h2>
+      <div className={ui("sidebar-group-items")}>{children}</div>
+    </section>
+  );
+}
+
+function SidebarItem({
+  item,
+  active,
+  onSelect,
+  status,
+}: {
+  item: (typeof navigation)[number];
+  active: NavItem;
+  onSelect: (item: NavItem) => void;
+  status?: string;
+}) {
+  const selected = active === item.label;
+  return (
+    <button
+      type="button"
+      className={ui("nav-item", selected && "nav-active")}
+      onClick={() => onSelect(item.label)}
+      aria-current={selected ? "page" : undefined}
+      title={item.label}
+    >
+      <item.icon className={ui("nav-icon", selected && "nav-icon-active")} aria-hidden="true" />
+      <span className={ui("nav-text")}>{item.label}</span>
+      {status && <span className={ui("nav-status")}>{status}</span>}
+    </button>
   );
 }
 

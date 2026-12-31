@@ -1,8 +1,11 @@
+import { ui } from "../lib/ui";
 import { useRef, useState } from "react";
+import { Activity, BatteryCharging, Gauge, Thermometer } from "lucide-react";
 import { demoRpm, demoTps, makeDemoMap } from "../data/demoMap";
 import type { EcuMapRead, MapField } from "../types";
 import { EcuReadView } from "./EcuReadView";
 import { MetricCard } from "./MetricCard";
+import { Button } from "./ui/button";
 
 const fieldLabels: Record<MapField, string> = {
   fuel_correction: "Fuel correction",
@@ -55,7 +58,7 @@ export function MapWorkspace(props: Props) {
     setExported(false);
   };
   const cellColor = (value: number) =>
-    `hsl(${Math.max(8, 196 - value * 2.55)} 72% ${Math.max(35, 91 - value * 0.65)}%)`;
+    `hsl(${Math.max(24, 225 - value * 2.02)} 78% ${Math.max(29, 43 - value * 0.1)}%)`;
   const exportDemo = () => {
     const payload = {
       format: "juken-ecu-studio-demo-map",
@@ -84,41 +87,41 @@ export function MapWorkspace(props: Props) {
 
   return (
     <>
-      <section className="metric-grid">
+      <section className={ui("metric-grid")}>
         <MetricCard
-          label="ENGINE SPEED"
+          label="Engine speed"
           value="2,840"
           unit="RPM"
-          change="SAMPLE ONLY"
-          icon="↗"
+          change="DEMO DATA"
+          icon={Gauge}
         />
         <MetricCard
-          label="THROTTLE POSITION"
+          label="Throttle position"
           value="32.4"
           unit="%"
-          change="SAMPLE ONLY"
-          icon="◉"
+          change="DEMO DATA"
+          icon={Activity}
         />
         <MetricCard
-          label="ENGINE TEMPERATURE"
+          label="Engine temperature"
           value="78"
           unit="°C"
-          change="SAMPLE ONLY"
-          icon="⌁"
+          change="DEMO DATA"
+          icon={Thermometer}
         />
         <MetricCard
-          label="BATTERY VOLTAGE"
+          label="Battery voltage"
           value="13.8"
           unit="V"
-          change="SAMPLE ONLY"
-          icon="ϟ"
+          change="DEMO DATA"
+          icon={BatteryCharging}
         />
       </section>
       {props.data ? (
         <>
-          <div className="read-current-bar">
+          <div className={ui("read-current-bar")}>
             <div>
-              <div className="eyebrow">
+              <div className={ui("eyebrow")}>
                 CURRENT ECU READ · MAP ID {props.data.core}
               </div>
               <b>
@@ -138,7 +141,7 @@ export function MapWorkspace(props: Props) {
               />
             </label>
             <button
-              className="btn subtle"
+              className={ui("btn btn-subtle")}
               disabled={!props.connected || props.reading}
               onClick={props.onRead}
             >
@@ -146,7 +149,7 @@ export function MapWorkspace(props: Props) {
             </button>
           </div>
           {props.readError && (
-            <div className="connect-error">{props.readError}</div>
+            <div className={ui("connect-error")}>{props.readError}</div>
           )}
           <EcuReadView
             key={props.data.core}
@@ -155,20 +158,22 @@ export function MapWorkspace(props: Props) {
           />
         </>
       ) : (
-        <section className="work-grid">
-          <div className="panel map-panel">
-            <div className="panel-heading">
+        <section className={ui("work-grid")}>
+          <div className={ui("panel map-panel")}>
+            <div className={ui("panel-heading")}>
               <div>
-                <div className="eyebrow">
+                <div className={ui("eyebrow")}>
                   {props.title.toUpperCase()} TABLE{" "}
-                  <span className="live-tag">SAMPLE · LOCAL</span>
+                  <span className={ui("live-tag")}>SAMPLE · LOCAL</span>
                 </div>
-                <h2>
+                <h2 className={ui("panel-title")}>
                   {fieldLabels[props.field]} <small>· Preview</small>
                 </h2>
               </div>
-              <div className="map-tools">
-                <button
+              <div className={ui("map-tools")}>
+                <Button
+                  variant="ghost"
+                  size="icon"
                   title="Reset sample table"
                   onClick={() => {
                     setMaps((current) => ({
@@ -179,55 +184,52 @@ export function MapWorkspace(props: Props) {
                   }}
                 >
                   ↺
-                </button>
-                <button title="Export sample values" onClick={exportDemo}>
+                </Button>
+                <Button variant="ghost" size="icon" title="Export sample values" onClick={exportDemo}>
                   ⇩
-                </button>
+                </Button>
               </div>
             </div>
-            <div className="map-subhead">
+            <div className={ui("map-subhead")}>
               <span>
-                Sample values <b>local edit only</b>
+                Sample values <b className={ui("map-subhead-b")}>local edit only</b>
               </span>
               <span>
                 LOAD <i>→</i>
               </span>
             </div>
-            <div className="map-wrap">
-              <div className="axis-y">
-                SAMPLE RPM <span>INDEX</span>
+            <div className={ui("map-wrap")}>
+              <div className={ui("axis-y")}>
+                SAMPLE RPM <span className={ui("axis-y-index")}>INDEX</span>
               </div>
-              <div className="table-scroll">
-                <table className="map-table">
+              <div className={ui("table-scroll")}>
+                <table className={ui("map-table")}>
                   <thead>
                     <tr>
-                      <th>RPM / TPS</th>
+                      <th className={ui("map-th", "map-th-head", "map-th-first")}>RPM / TPS</th>
                       {demoTps.map((column) => (
-                        <th key={column}>{column}</th>
+                        <th className={ui("map-th", "map-th-head")} key={column}>{column}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
                     {map.map((line, row) => (
                       <tr key={row}>
-                        <th>{demoRpm[row]}</th>
+                        <th className={ui("map-th", "map-th-first")}>{demoRpm[row]}</th>
                         {line.map((value, column) => (
                           <td
                             key={column}
-                            className={
-                              selected[0] === row && selected[1] === column
-                                ? "selected"
-                                : ""
-                            }
+                            className={ui("map-cell", selected[0] === row && selected[1] === column && "map-cell-selected")}
                             style={{ background: cellColor(value) }}
                           >
                             <input
+                              className={ui("map-input")}
                               ref={(element) => {
                                 if (!cellInputs.current[row])
                                   cellInputs.current[row] = [];
                                 cellInputs.current[row][column] = element;
                               }}
-                              aria-label={`${fieldLabels[props.field]} sample, row ${row + 1}, column ${column + 1}`}
+                              aria-label={`${fieldLabels[props.field]} sample, ${demoRpm[row]} RPM, ${demoTps[column]}% TPS`}
                               type="number"
                               min="0"
                               max="99"
@@ -279,27 +281,27 @@ export function MapWorkspace(props: Props) {
                 </table>
               </div>
             </div>
-            <div className="map-legend">
-              <div className="legend-title">SAMPLE VALUE COLOR SCALE</div>
-              <div className="gradient" />
-              <div className="legend-values">
+            <div className={ui("map-legend")}>
+              <div className={ui("legend-title")}>SAMPLE VALUE COLOR SCALE</div>
+              <div className={ui("gradient")} />
+              <div className={ui("legend-values")}>
                 <span>LOW</span>
                 <span>MEDIUM</span>
                 <span>HIGH</span>
               </div>
-              <div className="map-foot">
+              <div className={ui("map-foot")}>
                 <span>
-                  <i className="foot-dot" /> Selected{" "}
+                  <i className={ui("foot-dot")} /> Selected{" "}
                   <b>
                     {demoRpm[selected[0]]} RPM / {demoTps[selected[1]]}% TPS
                   </b>
                 </span>
                 <span>64 cells · 8 × 8</span>
               </div>
-              <div className="ecu-read-controls">
-                <label>
+              <div className={ui("ecu-read-controls")}>
+            <label className={ui("read-label")}>
                   MAP ID{" "}
-                  <input
+                  <input className={ui("small-input")}
                     type="number"
                     min="0"
                     max="255"
@@ -308,7 +310,7 @@ export function MapWorkspace(props: Props) {
                   />
                 </label>
                 <button
-                  className="btn primary"
+                  className={ui("btn btn-primary")}
                   disabled={!props.connected || props.reading}
                   onClick={props.onRead}
                 >
@@ -318,32 +320,32 @@ export function MapWorkspace(props: Props) {
                 </button>
               </div>
               {!props.connected && (
-                <div className="read-hint">
+                <div className={ui("read-hint")}>
                   Connect first. ECU values will appear below after a successful
                   read.
                 </div>
               )}
               {props.readError && (
-                <div className="connect-error">{props.readError}</div>
+                <div className={ui("connect-error")}>{props.readError}</div>
               )}
             </div>
           </div>
-          <aside className="right-column">
-            <section className="panel selected-panel">
-              <div className="eyebrow">SAMPLE CELL</div>
-              <div className="selected-value">
+          <aside className={ui("right-column")}>
+            <section className={ui("panel selected-panel")}>
+              <div className={ui("eyebrow")}>SAMPLE CELL</div>
+              <div className={ui("selected-value")}>
                 {map[selected[0]][selected[1]]}
-                <span>raw</span>
+                <span className={ui("selected-raw")}>raw</span>
               </div>
-              <div className="cell-location">
+              <div className={ui("cell-location")}>
                 {demoRpm[selected[0]]} RPM <span>·</span> {demoTps[selected[1]]}
                 % TPS
               </div>
-              <div className="divider" />
-              <div className="cell-controls">
+              <div className={ui("divider")} />
+              <div className={ui("cell-controls")}>
                 <span>Adjust sample</span>
-                <div className="stepper">
-                  <button
+                <div className={ui("stepper")}>
+                  <button className={ui("stepper-button")}
                     onClick={() =>
                       update(
                         selected[0],
@@ -355,8 +357,8 @@ export function MapWorkspace(props: Props) {
                   >
                     −
                   </button>
-                  <b>{map[selected[0]][selected[1]]}</b>
-                  <button
+                  <b className={ui("stepper-value")}>{map[selected[0]][selected[1]]}</b>
+                  <button className={ui("stepper-button")}
                     onClick={() =>
                       update(
                         selected[0],
@@ -370,40 +372,40 @@ export function MapWorkspace(props: Props) {
                   </button>
                 </div>
               </div>
-              <div className="cell-hint">
+              <div className={ui("cell-hint")}>
                 Click a cell, type a value, or use the arrow keys to move.
               </div>
             </section>
-            <section className="panel log-panel">
-              <div className="log-heading">
+            <section className={ui("panel log-panel")}>
+              <div className={ui("log-heading")}>
                 <div>
-                  <div className="eyebrow">SESSION ACTIVITY</div>
-                  <h3>Communication log</h3>
+                  <div className={ui("eyebrow")}>SESSION ACTIVITY</div>
+                  <h3 className={ui("log-title")}>Communication log</h3>
                 </div>
-                <span className="log-status">
+                <span className={ui("log-status")}>
                   <i /> LOCAL
                 </span>
               </div>
-              <div className="log-list">
+              <div className={ui("log-list")}>
                 {props.logs.map((line, index) => (
-                  <div key={`${line}-${index}`} className="log-line">
-                    <span className="log-bullet">›</span>
+                  <div key={`${line}-${index}`} className={ui("log-line")}>
+                    <span className={ui("log-bullet")}>›</span>
                     {line}
                   </div>
                 ))}
               </div>
               <button
-                className="view-log"
+                className={ui("view-log")}
                 onClick={() => props.onLog("Log is up to date.")}
               >
                 Add status line <span>↗</span>
               </button>
             </section>
-            <div className="quick-tip">
+            <div className={ui("quick-tip")}>
               <span>✳</span>
               <div>
                 <b>{exported ? "Sample exported" : "Safe preview"}</b>
-                <p>
+                <p className={ui("quick-tip-text")}>
                   Edits here stay local. Reading the ECU shows its raw values
                   below; this screen does not write to it.
                 </p>

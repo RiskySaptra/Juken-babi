@@ -1,3 +1,4 @@
+import { ui } from "../lib/ui";
 import { useEffect, useRef, useState } from "react";
 import type { EcuMapRead, MapField } from "../types";
 
@@ -67,27 +68,27 @@ export function EcuReadView({ data, initialField }: Props) {
     URL.revokeObjectURL(url);
   };
   return (
-    <section className="panel ecu-result-panel">
-      <div className="panel-heading">
+    <section className={ui("panel ecu-result-panel")}>
+      <div className={ui("panel-heading")}>
         <div>
-          <div className="eyebrow">READ FROM ECU · MAP ID {data.core}</div>
-          <h2>ECU map and calibration</h2>
+          <div className={ui("eyebrow")}>READ FROM ECU · MAP ID {data.core}</div>
+          <h2 className={ui("panel-title")}>ECU map and calibration</h2>
         </div>
-        <span className={`crc-badge ${data.crc_valid ? "valid" : "invalid"}`}>
+        <span className={ui("crc-badge", data.crc_valid ? "crc-valid" : "crc-invalid")}>
           {data.crc_valid ? "SOURCE CRC VERIFIED" : "SOURCE CRC MISMATCH"}
         </span>
       </div>
-      <p className="feature-description">
+      <p className={ui("feature-description")}>
         Raw values, arranged as 21 rows × 61 columns. Click a cell to make a
         local draft edit. Axis labels and engineering units need validation for
         this ECU model.
       </p>
-      <div className="draft-toolbar">
-        <span className={edited ? "draft-changed" : "draft-clean"}>
+      <div className={ui("draft-toolbar")}>
+        <span className={ui("draft-state", edited ? "draft-changed" : "draft-clean")}>
           {edited ? "LOCAL DRAFT HAS CHANGES" : "READ-ONLY ECU SNAPSHOT"}
         </span>
         <button
-          className="btn subtle"
+          className={ui("btn btn-subtle")}
           onClick={() => {
             setDrafts({
               fuel_correction: [...data.fuel_correction],
@@ -101,16 +102,16 @@ export function EcuReadView({ data, initialField }: Props) {
         >
           Reset local edits
         </button>
-        <button className="btn subtle" onClick={exportDraft}>
+        <button className={ui("btn btn-subtle")} onClick={exportDraft}>
           Export JSON
         </button>
       </div>
-      <div className="read-field-tabs" role="tablist" aria-label="ECU map data">
+      <div className={ui("read-field-tabs")} role="tablist" aria-label="ECU map data">
         {(Object.keys(mapLabels) as MapField[]).map((key) => (
           <button
             role="tab"
             aria-selected={field === key}
-            className={field === key ? "chosen" : ""}
+            className={ui("read-tab", field === key && "read-tab-active")}
             key={key}
             onClick={() => setField(key)}
           >
@@ -118,8 +119,8 @@ export function EcuReadView({ data, initialField }: Props) {
           </button>
         ))}
       </div>
-      <div className="read-map-scroll">
-        <table className="read-map-table">
+      <div className={ui("read-map-scroll")}>
+        <table className={ui("read-map-table")}>
           <thead>
             <tr>
               <th>ROW / COL</th>
@@ -135,11 +136,7 @@ export function EcuReadView({ data, initialField }: Props) {
                 {Array.from({ length: data.columns }, (_, column) => (
                   <td
                     key={column}
-                    className={
-                      selected[0] === row && selected[1] === column
-                        ? "selected"
-                        : ""
-                    }
+                    className={ui("read-cell", selected[0] === row && selected[1] === column && "read-cell-selected")}
                   >
                     <input
                       ref={(element) => {
@@ -196,14 +193,14 @@ export function EcuReadView({ data, initialField }: Props) {
           </tbody>
         </table>
       </div>
-      <div className="read-selected-row">
+      <div className={ui("read-selected-row")}>
         <div>
-          <div className="eyebrow">SELECTED CELL · RAW</div>
-          <b>
+          <div className={ui("eyebrow")}>SELECTED CELL · RAW</div>
+          <b className={ui("read-selected-title")}>
             Row {selected[0]} / Column {selected[1]}
           </b>
         </div>
-        <div className="stepper">
+        <div className={ui("stepper")}>
           <button
             aria-label="Decrease local raw value"
             disabled={!data.crc_valid}
@@ -224,13 +221,13 @@ export function EcuReadView({ data, initialField }: Props) {
             +
           </button>
         </div>
-        <span>
+        <span className={ui("read-selected-note")}>
           {data.crc_valid
             ? "Local draft only; no ECU write is sent."
             : "CRC must pass before local edits are enabled."}
         </span>
       </div>
-      <div className="warmup-read-grid">
+      <div className={ui("warmup-read-grid")}>
         <CalibrationValues label="START FUEL · RAW" values={data.fuel_start} />
         <CalibrationValues
           label="WARM-UP AXIS · RAW"
@@ -245,7 +242,7 @@ export function EcuReadView({ data, initialField }: Props) {
           values={data.warmup_spark}
         />
       </div>
-      <div className="crc-values">
+      <div className={ui("crc-values")}>
         CAL CRC{" "}
         <b>
           {data.current_calibration_crc
@@ -269,8 +266,8 @@ function CalibrationValues({
 }) {
   return (
     <div>
-      <div className="eyebrow">{label}</div>
-      <div className="warmup-values">
+      <div className={ui("eyebrow")}>{label}</div>
+      <div className={ui("warmup-values")}>
         {values.map((value, index) => (
           <span key={index}>
             <small>{index + 1}</small>

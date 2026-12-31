@@ -1,0 +1,170 @@
+{
+  ".vscode/extensions.json": {
+    "mtime": 1798629580.112361,
+    "seen": 1798690396.1542559,
+    "ast_hash": "d1846e92ceedfa6eb08a69cbb38c190a",
+    "semantic_hash": "d1846e92ceedfa6eb08a69cbb38c190a"
+  },
+  "package.json": {
+    "mtime": 1798686225.717039,
+    "seen": 1798690396.1542559,
+    "ast_hash": "8596d6cbe9bde40720c78ebcdbe41e3f",
+    "semantic_hash": "8596d6cbe9bde40720c78ebcdbe41e3f"
+  },
+  "src-tauri/Cargo.toml": {
+    "mtime": 1798632541.1038313,
+    "seen": 1798690396.1542559,
+    "ast_hash": "8f729baccb71bb4583f7662f68461d43",
+    "semantic_hash": "8f729baccb71bb4583f7662f68461d43"
+  },
+  "src-tauri/build.rs": {
+    "mtime": 1798629580.0977767,
+    "seen": 1798690396.1542559,
+    "ast_hash": "667702979da61fdc96948886b7cd7a33",
+    "semantic_hash": "667702979da61fdc96948886b7cd7a33"
+  },
+  "src-tauri/capabilities/default.json": {
+    "mtime": 1798629580.0987742,
+    "seen": 1798690396.1542559,
+    "ast_hash": "903e3c84568adc62ad97ef9b8a4a1010",
+    "semantic_hash": "903e3c84568adc62ad97ef9b8a4a1010"
+  },
+  "src-tauri/src/lib.rs": {
+    "mtime": 1798685187.774239,
+    "seen": 1798690396.1542559,
+    "ast_hash": "b376e486dde025adb93345b7933eb118",
+    "semantic_hash": "b376e486dde025adb93345b7933eb118"
+  },
+  "src-tauri/src/main.rs": {
+    "mtime": 1798629580.112361,
+    "seen": 1798690396.1542559,
+    "ast_hash": "430fc48f6fce9064d42c5d0cc051dbeb",
+    "semantic_hash": "430fc48f6fce9064d42c5d0cc051dbeb"
+  },
+  "src-tauri/tauri.conf.json": {
+    "mtime": 1798629580.0957756,
+    "seen": 1798690396.1542559,
+    "ast_hash": "efaad3fcd3eacd0dffad85be76b2bac4",
+    "semantic_hash": "efaad3fcd3eacd0dffad85be76b2bac4"
+  },
+  "src/App.tsx": {
+    "mtime": 1798689747.5058672,
+    "seen": 1798690396.1542559,
+    "ast_hash": "3c92eec2b6619458d8b84b208f27fa48",
+    "semantic_hash": "3c92eec2b6619458d8b84b208f27fa48"
+  },
+  "src/components/ConnectionDialog.tsx": {
+    "mtime": 1798689534.477612,
+    "seen": 1798690396.1542559,
+    "ast_hash": "41b63245d3c92928b9d9780cc44f2fc9",
+    "semantic_hash": "41b63245d3c92928b9d9780cc44f2fc9"
+  },
+  "src/components/EcuReadView.tsx": {
+    "mtime": 1798686904.451025,
+    "seen": 1798690396.1542559,
+    "ast_hash": "feadced5c49765bb499fa804cafd99e1",
+    "semantic_hash": "feadced5c49765bb499fa804cafd99e1"
+  },
+  "src/components/FuelUsagePage.tsx": {
+    "mtime": 1798690176.885074,
+    "seen": 1798690396.1542559,
+    "ast_hash": "69077e60d89fc3869d9a231faf785c28",
+    "semantic_hash": "69077e60d89fc3869d9a231faf785c28"
+  },
+  "src/components/MapWorkspace.tsx": {
+    "mtime": 1798689679.2961757,
+    "seen": 1798690396.1542559,
+    "ast_hash": "17264f49782b0e77eff89f820776742b",
+    "semantic_hash": "17264f49782b0e77eff89f820776742b"
+  },
+  "src/components/MetricCard.tsx": {
+    "mtime": 1798687338.7938805,
+    "seen": 1798690396.1542559,
+    "ast_hash": "47062f73cc1c639b513c3167fcd2bd0e",
+    "semantic_hash": "47062f73cc1c639b513c3167fcd2bd0e"
+  },
+  "src/components/WorkspaceSection.tsx": {
+    "mtime": 1798690140.005993,
+    "seen": 1798690396.1542559,
+    "ast_hash": "a661cb8d5b519c2be4d0c4335f06ef69",
+    "semantic_hash": "a661cb8d5b519c2be4d0c4335f06ef69"
+  },
+  "src/components/ui/badge.tsx": {
+    "mtime": 1798687078.3945327,
+    "seen": 1798690396.1542559,
+    "ast_hash": "74ece40fa4028750534de6bc196f87d9",
+    "semantic_hash": "74ece40fa4028750534de6bc196f87d9"
+  },
+  "src/components/ui/button.tsx": {
+    "mtime": 1798687060.851583,
+    "seen": 1798690396.1542559,
+    "ast_hash": "7304de571e036476406e10b39d1fd635",
+    "semantic_hash": "7304de571e036476406e10b39d1fd635"
+  },
+  "src/components/ui/card.tsx": {
+    "mtime": 1798687047.6544545,
+    "seen": 1798690396.1542559,
+    "ast_hash": "35325ce665e3b26c128d05e100ea36c6",
+    "semantic_hash": "35325ce665e3b26c128d05e100ea36c6"
+  },
+  "src/components/ui/input.tsx": {
+    "mtime": 1798687066.570706,
+    "seen": 1798690396.1542559,
+    "ast_hash": "b1f8e041aae992ecb7bcc6bc3708bf3c",
+    "semantic_hash": "b1f8e041aae992ecb7bcc6bc3708bf3c"
+  },
+  "src/data/demoMap.ts": {
+    "mtime": 1798631825.602882,
+    "seen": 1798690396.1542559,
+    "ast_hash": "0886aa887834a4f2d9ed50a80be0a656",
+    "semantic_hash": "0886aa887834a4f2d9ed50a80be0a656"
+  },
+  "src/lib/ui.ts": {
+    "mtime": 1798690077.9853477,
+    "seen": 1798690396.1542559,
+    "ast_hash": "197c4ec35936ea52d12187f6e2ab0efa",
+    "semantic_hash": "197c4ec35936ea52d12187f6e2ab0efa"
+  },
+  "src/lib/utils.ts": {
+    "mtime": 1798685411.9470286,
+    "seen": 1798690396.1542559,
+    "ast_hash": "d9837f38cc05303254571985e3164050",
+    "semantic_hash": "d9837f38cc05303254571985e3164050"
+  },
+  "src/main.tsx": {
+    "mtime": 1798686727.207188,
+    "seen": 1798690396.1542559,
+    "ast_hash": "ea7bebc824e5f67b3b9aef34cb4f9491",
+    "semantic_hash": "ea7bebc824e5f67b3b9aef34cb4f9491"
+  },
+  "src/types.ts": {
+    "mtime": 1798632816.2226129,
+    "seen": 1798690396.1542559,
+    "ast_hash": "6983c0f10ed94f096881ac210dca0a13",
+    "semantic_hash": "6983c0f10ed94f096881ac210dca0a13"
+  },
+  "src/vite-env.d.ts": {
+    "mtime": 1798629580.1177173,
+    "seen": 1798690396.1542559,
+    "ast_hash": "8f68c27c3fc38817b2726b20e2d4f1ee",
+    "semantic_hash": "8f68c27c3fc38817b2726b20e2d4f1ee"
+  },
+  "tsconfig.json": {
+    "mtime": 1798629580.1177173,
+    "seen": 1798690396.1542559,
+    "ast_hash": "3665a98bc1420342958656f7b11e7a67",
+    "semantic_hash": "3665a98bc1420342958656f7b11e7a67"
+  },
+  "tsconfig.node.json": {
+    "mtime": 1798629580.1187143,
+    "seen": 1798690396.1542559,
+    "ast_hash": "281e378713152cccc7860c818db55849",
+    "semantic_hash": "281e378713152cccc7860c818db55849"
+  },
+  "vite.config.ts": {
+    "mtime": 1798686417.0426278,
+    "seen": 1798690396.1542559,
+    "ast_hash": "a38069d8d43e8a14d434f980bb245c82",
+    "semantic_hash": "a38069d8d43e8a14d434f980bb245c82"
+  }
+}

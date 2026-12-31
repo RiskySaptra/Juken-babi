@@ -19,6 +19,133 @@ struct PortInfo {
     description: Option<String>,
 }
 
+#[derive(serde::Serialize)]
+struct BluetoothDeviceInfo {
+    name: String,
+    address: String,
+    paired: bool,
+    connected: bool,
+    com_ports: Vec<String>,
+}
+
+#[cfg(windows)]
+fn bluetooth_com_ports(address: &str) -> Vec<String> {
+    use winreg::{RegKey, enums::HKEY_LOCAL_MACHINE};
+
+    let Ok(machine) =
+        RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey("SYSTEM\\CurrentControlSet\\Enum\\BTHENUM")
+    else {
+        return Vec::new();
+    };
+    let address = address.replace(':', "").to_ascii_uppercase();
+    let serial_profile = "{00001101-0000-1000-8000-00805F9B34FB}";
+    let mut ports = Vec::new();
+    for service_name in machine.enum_keys().flatten() {
+        if !service_name.to_ascii_uppercase().contains(serial_profile) {
+            continue;
+        }
+        let Ok(service) = machine.open_subkey(&service_name) else {
+            continue;
+        };
+        for instance_name in service.enum_keys().flatten() {
+            if !instance_name.to_ascii_uppercase().contains(&address) {
+                continue;
+            }
+            let Ok(parameters) = service.open_subkey(format!("{instance_name}\\Device Parameters"))
+            else {
+                continue;
+            };
+            if let Ok(port_name) = parameters.get_value::<String, _>("PortName") {
+                if port_name.to_ascii_uppercase().starts_with("COM") {
+                    ports.push(port_name);
+                }
+            }
+        }
+    }
+    ports.sort_by_key(|port| port.to_ascii_uppercase());
+    ports.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
+    ports
+}
+
+#[cfg(windows)]
+fn scan_bluetooth_devices() -> Result<Vec<BluetoothDeviceInfo>, String> {
+    use windows_sys::Win32::{
+        Devices::Bluetooth::{
+            BLUETOOTH_DEVICE_INFO, BLUETOOTH_DEVICE_SEARCH_PARAMS, BluetoothFindDeviceClose,
+            BluetoothFindFirstDevice, BluetoothFindNextDevice,
+        },
+        Foundation::{ERROR_NO_MORE_ITEMS, GetLastError},
+    };
+
+    let mut search = BLUETOOTH_DEVICE_SEARCH_PARAMS::default();
+    search.dwSize = std::mem::size_of::<BLUETOOTH_DEVICE_SEARCH_PARAMS>() as u32;
+    search.fReturnAuthenticated = 1;
+    search.fReturnRemembered = 1;
+    search.fReturnUnknown = 1;
+    search.fReturnConnected = 1;
+    search.fIssueInquiry = 1;
+    search.cTimeoutMultiplier = 4;
+    search.hRadio = std::ptr::null_mut();
+
+    let mut device = BLUETOOTH_DEVICE_INFO::default();
+    device.dwSize = std::mem::size_of::<BLUETOOTH_DEVICE_INFO>() as u32;
+    let handle = unsafe { BluetoothFindFirstDevice(&search, &mut device) };
+    if handle.is_null() {
+        let error = unsafe { GetLastError() };
+        return if error == ERROR_NO_MORE_ITEMS {
+            Ok(Vec::new())
+        } else {
+            Err(format!(
+                "Bluetooth scan could not start (Windows error {error}). Check that Bluetooth is enabled."
+            ))
+        };
+    }
+
+    struct FindHandle(windows_sys::Win32::Devices::Bluetooth::HBLUETOOTH_DEVICE_FIND);
+    impl Drop for FindHandle {
+        fn drop(&mut self) {
+            unsafe {
+                BluetoothFindDeviceClose(self.0);
+            }
+        }
+    }
+    let _handle_guard = FindHandle(handle);
+    let mut devices = Vec::new();
+    loop {
+        let name_end = device
+            .szName
+            .iter()
+            .position(|value| *value == 0)
+            .unwrap_or(device.szName.len());
+        let name = String::from_utf16_lossy(&device.szName[..name_end]);
+        let address_value = unsafe { device.Address.Anonymous.ullLong } & 0x0000_FFFF_FFFF_FFFF;
+        let address = format!("{address_value:012X}");
+        devices.push(BluetoothDeviceInfo {
+            name: if name.is_empty() {
+                "Unnamed Bluetooth device".into()
+            } else {
+                name
+            },
+            com_ports: bluetooth_com_ports(&address),
+            address,
+            paired: device.fRemembered != 0 || device.fAuthenticated != 0,
+            connected: device.fConnected != 0,
+        });
+        device = BLUETOOTH_DEVICE_INFO::default();
+        device.dwSize = std::mem::size_of::<BLUETOOTH_DEVICE_INFO>() as u32;
+        if unsafe { BluetoothFindNextDevice(handle, &mut device) } == 0 {
+            break;
+        }
+    }
+    devices.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    Ok(devices)
+}
+
+#[cfg(not(windows))]
+fn scan_bluetooth_devices() -> Result<Vec<BluetoothDeviceInfo>, String> {
+    Err("Bluetooth device scanning is currently supported on Windows only".into())
+}
+
 const CAL_SIZE: usize = 1012;
 const MAP_CELLS: usize = 1281;
 const MAP_SIZE: usize = MAP_CELLS * (2 + 2 + 2 + 1 + 1);
@@ -265,6 +392,13 @@ fn list_serial_ports() -> Result<Vec<PortInfo>, String> {
 }
 
 #[tauri::command]
+async fn scan_bluetooth() -> Result<Vec<BluetoothDeviceInfo>, String> {
+    tauri::async_runtime::spawn_blocking(scan_bluetooth_devices)
+        .await
+        .map_err(|error| format!("Bluetooth scan worker failed: {error}"))?
+}
+
+#[tauri::command]
 fn connect_serial(
     session: tauri::State<'_, EcuSession>,
     port: String,
@@ -358,6 +492,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             list_serial_ports,
+            scan_bluetooth,
             connect_serial,
             connect_tcp,
             disconnect,

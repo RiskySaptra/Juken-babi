@@ -1,0 +1,414 @@
+{
+  "communities": {
+    "0": [
+      "ref_lucide_react",
+      "src_app",
+      "src_app_app",
+      "src_app_mapfields",
+      "src_app_navigation",
+      "src_components_connectiondialog",
+      "src_components_connectiondialog_bluetoothscanpanel",
+      "src_components_connectiondialog_connectiondialog",
+      "src_components_connectiondialog_props",
+      "src_components_ecureadview",
+      "src_components_ecureadview_calibrationvalues",
+      "src_components_ecureadview_ecureadview",
+      "src_components_ecureadview_maplabels",
+      "src_components_ecureadview_props",
+      "src_components_mapworkspace",
+      "src_components_mapworkspace_demooffsets",
+      "src_components_mapworkspace_fieldlabels",
+      "src_components_mapworkspace_mapworkspace",
+      "src_components_mapworkspace_props",
+      "src_components_metriccard",
+      "src_components_metriccard_metriccard",
+      "src_components_metriccard_props",
+      "src_components_ui_button_button",
+      "src_components_ui_card_card",
+      "src_components_workspacesection",
+      "src_components_workspacesection_calibrationsummary",
+      "src_components_workspacesection_calibrationvalues",
+      "src_components_workspacesection_formattime",
+      "src_components_workspacesection_loggerrow",
+      "src_components_workspacesection_props",
+      "src_components_workspacesection_samplesessions",
+      "src_components_workspacesection_shortcut",
+      "src_components_workspacesection_workspacesection",
+      "src_data_demomap",
+      "src_data_demomap_demofuelmap",
+      "src_data_demomap_demorpm",
+      "src_data_demomap_demotps",
+      "src_data_demomap_makedemomap",
+      "src_lib_ui",
+      "src_lib_ui_cn",
+      "src_lib_ui_styles",
+      "src_lib_ui_ui",
+      "src_types",
+      "src_types_bluetoothdeviceinfo",
+      "src_types_ecumapread",
+      "src_types_mapfield",
+      "src_types_navitem",
+      "src_types_portinfo"
+    ],
+    "1": [
+      "duration",
+      "errorkind",
+      "instant",
+      "mutex",
+      "read",
+      "serialport",
+      "src_tauri_src_lib",
+      "src_tauri_src_lib_activelink",
+      "src_tauri_src_lib_activelink_serial",
+      "src_tauri_src_lib_activelink_tcp",
+      "src_tauri_src_lib_bluetooth_com_ports",
+      "src_tauri_src_lib_bluetoothdeviceinfo",
+      "src_tauri_src_lib_bulk_end",
+      "src_tauri_src_lib_cal_size",
+      "src_tauri_src_lib_connect_serial",
+      "src_tauri_src_lib_connect_tcp",
+      "src_tauri_src_lib_connection_status",
+      "src_tauri_src_lib_disconnect",
+      "src_tauri_src_lib_ecumapread",
+      "src_tauri_src_lib_ecusession",
+      "src_tauri_src_lib_find_bytes",
+      "src_tauri_src_lib_i16_array",
+      "src_tauri_src_lib_i16_map",
+      "src_tauri_src_lib_i8_map",
+      "src_tauri_src_lib_list_serial_ports",
+      "src_tauri_src_lib_map_cells",
+      "src_tauri_src_lib_map_size",
+      "src_tauri_src_lib_portinfo",
+      "src_tauri_src_lib_read_bulk",
+      "src_tauri_src_lib_read_crc_reply",
+      "src_tauri_src_lib_read_ecu_map",
+      "src_tauri_src_lib_read_link",
+      "src_tauri_src_lib_read_map",
+      "src_tauri_src_lib_run",
+      "src_tauri_src_lib_scan_bluetooth",
+      "src_tauri_src_lib_scan_bluetooth_devices",
+      "src_tauri_src_lib_stm32_crc",
+      "src_tauri_src_lib_u16_array",
+      "src_tauri_src_lib_u16_map",
+      "src_tauri_src_lib_write_link",
+      "state",
+      "tcpstream",
+      "tosocketaddrs",
+      "write"
+    ],
+    "2": [
+      "package",
+      "package_name",
+      "package_private",
+      "package_scripts",
+      "package_scripts_build",
+      "package_scripts_dev",
+      "package_scripts_preview",
+      "package_scripts_tauri",
+      "package_type",
+      "package_version",
+      "ref_class_variance_authority",
+      "ref_node_process",
+      "ref_radix_ui_react_slot",
+      "ref_react_dom",
+      "ref_tailwindcss",
+      "ref_tailwindcss_vite",
+      "ref_tauri_apps_api",
+      "ref_tauri_apps_cli",
+      "ref_tauri_apps_plugin_opener",
+      "ref_types_react",
+      "ref_types_react_dom",
+      "ref_typescript",
+      "ref_vite",
+      "ref_vitejs_plugin_react",
+      "src_components_ui_button",
+      "src_components_ui_button_buttonprops",
+      "src_components_ui_button_buttonvariants",
+      "src_main",
+      "vite_config"
+    ],
+    "3": [
+      "ref_clsx",
+      "ref_react",
+      "ref_tailwind_merge",
+      "src_components_fuelusagepage",
+      "src_components_fuelusagepage_defaults",
+      "src_components_fuelusagepage_fuelusagepage",
+      "src_components_fuelusagepage_numberfield",
+      "src_components_fuelusagepage_numericvalue",
+      "src_components_ui_badge",
+      "src_components_ui_badge_badge",
+      "src_components_ui_badge_badgeprops",
+      "src_components_ui_badge_badgevariants",
+      "src_components_ui_card",
+      "src_components_ui_card_cardaction",
+      "src_components_ui_card_cardcontent",
+      "src_components_ui_card_carddescription",
+      "src_components_ui_card_cardfooter",
+      "src_components_ui_card_cardheader",
+      "src_components_ui_card_cardtitle",
+      "src_components_ui_input",
+      "src_components_ui_input_input",
+      "src_lib_utils",
+      "src_lib_utils_cn"
+    ],
+    "4": [
+      "tsconfig",
+      "tsconfig_compileroptions",
+      "tsconfig_compileroptions_allowimportingtsextensions",
+      "tsconfig_compileroptions_isolatedmodules",
+      "tsconfig_compileroptions_jsx",
+      "tsconfig_compileroptions_lib",
+      "tsconfig_compileroptions_module",
+      "tsconfig_compileroptions_moduleresolution",
+      "tsconfig_compileroptions_noemit",
+      "tsconfig_compileroptions_nofallthroughcasesinswitch",
+      "tsconfig_compileroptions_nounusedlocals",
+      "tsconfig_compileroptions_nounusedparameters",
+      "tsconfig_compileroptions_resolvejsonmodule",
+      "tsconfig_compileroptions_skiplibcheck",
+      "tsconfig_compileroptions_strict",
+      "tsconfig_compileroptions_target",
+      "tsconfig_compileroptions_usedefineforclassfields",
+      "tsconfig_include",
+      "tsconfig_references"
+    ],
+    "5": [
+      "src_tauri_tauri_conf",
+      "src_tauri_tauri_conf_app",
+      "src_tauri_tauri_conf_app_security",
+      "src_tauri_tauri_conf_app_windows",
+      "src_tauri_tauri_conf_build",
+      "src_tauri_tauri_conf_build_beforebuildcommand",
+      "src_tauri_tauri_conf_build_beforedevcommand",
+      "src_tauri_tauri_conf_build_devurl",
+      "src_tauri_tauri_conf_build_frontenddist",
+      "src_tauri_tauri_conf_bundle",
+      "src_tauri_tauri_conf_bundle_active",
+      "src_tauri_tauri_conf_bundle_icon",
+      "src_tauri_tauri_conf_bundle_targets",
+      "src_tauri_tauri_conf_identifier",
+      "src_tauri_tauri_conf_productname",
+      "src_tauri_tauri_conf_schema",
+      "src_tauri_tauri_conf_security_csp",
+      "src_tauri_tauri_conf_version"
+    ],
+    "6": [
+      "package_dependencies",
+      "package_dependencies_class_variance_authority",
+      "package_dependencies_clsx",
+      "package_dependencies_lucide_react",
+      "package_dependencies_radix_ui_react_slot",
+      "package_dependencies_react",
+      "package_dependencies_react_dom",
+      "package_dependencies_tailwind_merge",
+      "package_dependencies_tauri_apps_api",
+      "package_dependencies_tauri_apps_plugin_opener"
+    ],
+    "7": [
+      "package_devdependencies",
+      "package_devdependencies_tailwindcss",
+      "package_devdependencies_tailwindcss_vite",
+      "package_devdependencies_tauri_apps_cli",
+      "package_devdependencies_types_react",
+      "package_devdependencies_types_react_dom",
+      "package_devdependencies_typescript",
+      "package_devdependencies_vite",
+      "package_devdependencies_vitejs_plugin_react"
+    ],
+    "8": [
+      "tsconfig_node",
+      "tsconfig_node_compileroptions",
+      "tsconfig_node_compileroptions_allowsyntheticdefaultimports",
+      "tsconfig_node_compileroptions_composite",
+      "tsconfig_node_compileroptions_module",
+      "tsconfig_node_compileroptions_moduleresolution",
+      "tsconfig_node_compileroptions_skiplibcheck",
+      "tsconfig_node_include"
+    ],
+    "9": [
+      "src_tauri_capabilities_default",
+      "src_tauri_capabilities_default_description",
+      "src_tauri_capabilities_default_identifier",
+      "src_tauri_capabilities_default_permissions",
+      "src_tauri_capabilities_default_schema",
+      "src_tauri_capabilities_default_windows"
+    ],
+    "10": [
+      "src_tauri_build",
+      "src_tauri_build_main"
+    ],
+    "11": [
+      "src_tauri_src_main",
+      "src_tauri_src_main_main"
+    ],
+    "12": [
+      "pkg_juken_babi"
+    ],
+    "13": [
+      "src_vite_env_d"
+    ]
+  },
+  "cohesion": {
+    "0": 0.1125886524822695,
+    "1": 0.08985200845665962,
+    "2": 0.07635467980295567,
+    "3": 0.16600790513833993,
+    "4": 0.10526315789473684,
+    "5": 0.1111111111111111,
+    "6": 0.2,
+    "7": 0.2222222222222222,
+    "8": 0.25,
+    "9": 0.3333333333333333,
+    "10": 1.0,
+    "11": 1.0,
+    "12": 1.0,
+    "13": 1.0
+  },
+  "gods": [
+    {
+      "id": "src_lib_ui_ui",
+      "label": "ui()",
+      "degree": 22
+    },
+    {
+      "id": "tsconfig_compileroptions",
+      "label": "compilerOptions",
+      "degree": 16
+    },
+    {
+      "id": "src_components_ui_button_button",
+      "label": "Button()",
+      "degree": 14
+    },
+    {
+      "id": "src_components_workspacesection_workspacesection",
+      "label": "WorkspaceSection()",
+      "degree": 13
+    },
+    {
+      "id": "src_lib_utils_cn",
+      "label": "cn()",
+      "degree": 13
+    },
+    {
+      "id": "src_tauri_src_lib_read_map",
+      "label": "read_map()",
+      "degree": 12
+    },
+    {
+      "id": "src_tauri_src_lib_activelink",
+      "label": "ActiveLink",
+      "degree": 11
+    },
+    {
+      "id": "ref_react",
+      "label": "react",
+      "degree": 11
+    },
+    {
+      "id": "src_app_app",
+      "label": "App()",
+      "degree": 9
+    },
+    {
+      "id": "src_components_mapworkspace_mapworkspace",
+      "label": "MapWorkspace()",
+      "degree": 8
+    }
+  ],
+  "surprises": [
+    {
+      "source": "App()",
+      "target": "FuelUsagePage()",
+      "source_files": [
+        "src/App.tsx",
+        "src/components/FuelUsagePage.tsx"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "why": "bridges separate communities"
+    },
+    {
+      "source": "App()",
+      "target": "Badge()",
+      "source_files": [
+        "src/App.tsx",
+        "src/components/ui/badge.tsx"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "why": "bridges separate communities"
+    },
+    {
+      "source": "ConnectionDialog()",
+      "target": "Input()",
+      "source_files": [
+        "src/components/ConnectionDialog.tsx",
+        "src/components/ui/input.tsx"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "why": "bridges separate communities"
+    },
+    {
+      "source": "MetricCard()",
+      "target": "CardContent()",
+      "source_files": [
+        "src/components/MetricCard.tsx",
+        "src/components/ui/card.tsx"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "why": "bridges separate communities"
+    },
+    {
+      "source": "FuelUsagePage()",
+      "target": "Button()",
+      "source_files": [
+        "src/components/FuelUsagePage.tsx",
+        "src/components/ui/button.tsx"
+      ],
+      "confidence": "EXTRACTED",
+      "relation": "calls",
+      "why": "bridges separate communities"
+    }
+  ],
+  "questions": [
+    {
+      "type": "bridge_node",
+      "question": "Why does `react` connect `Community 3` to `Community 0`, `Community 2`?",
+      "why": "High betweenness centrality (0.066) - this node is a cross-community bridge."
+    },
+    {
+      "type": "isolated_nodes",
+      "question": "What connects `juken-babi`, `tailwindcss`, `@tauri-apps/cli` to the rest of the system?",
+      "why": "7 weakly-connected nodes found - possible documentation gaps or missing edges."
+    },
+    {
+      "type": "low_cohesion",
+      "question": "Should `Community 0` be split into smaller, more focused modules?",
+      "why": "Cohesion score 0.1125886524822695 - nodes in this community are weakly interconnected."
+    },
+    {
+      "type": "bridge_node",
+      "question": "Why does `dependencies` connect `Community 6` to `Community 2`?",
+      "why": "High betweenness centrality (0.043) - this node is a cross-community bridge."
+    },
+    {
+      "type": "low_cohesion",
+      "question": "Should `Community 1` be split into smaller, more focused modules?",
+      "why": "Cohesion score 0.08985200845665962 - nodes in this community are weakly interconnected."
+    },
+    {
+      "type": "bridge_node",
+      "question": "Why does `lucide-react` connect `Community 0` to `Community 2`, `Community 3`?",
+      "why": "High betweenness centrality (0.042) - this node is a cross-community bridge."
+    },
+    {
+      "type": "low_cohesion",
+      "question": "Should `Community 2` be split into smaller, more focused modules?",
+      "why": "Cohesion score 0.07635467980295567 - nodes in this community are weakly interconnected."
+    }
+  ]
+}
