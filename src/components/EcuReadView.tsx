@@ -24,7 +24,11 @@ export function EcuReadView({ data, initialField }: Props) {
   }));
   const [selected, setSelected] = useState<[number, number]>([10, 30]);
   const [edited, setEdited] = useState(false);
+  const [undoStack, setUndoStack] = useState<number[][]>([]);
+  const [redoStack, setRedoStack] = useState<number[][]>([]);
+  const [fileError, setFileError] = useState("");
   const cellInputs = useRef<Array<Array<HTMLInputElement | null>>>([]);
+  const fileInput = useRef<HTMLInputElement>(null);
   const values = drafts[field];
   const selectedValue = values[selected[0] * data.columns + selected[1]] ?? 0;
   const bounds =
@@ -39,16 +43,59 @@ export function EcuReadView({ data, initialField }: Props) {
       bounds[0],
       Math.min(bounds[1], Number.isFinite(value) ? Math.trunc(value) : 0),
     );
+    setUndoStack((stack) => [...stack.slice(-49), [...values]]);
+    setRedoStack([]);
     const next = [...values];
     next[row * data.columns + column] = bounded;
     setDrafts((current) => ({ ...current, [field]: next }));
     setSelected([row, column]);
     setEdited(true);
   };
+  const undo = () => {
+    const previous = undoStack[undoStack.length - 1];
+    if (!previous) return;
+    setRedoStack((stack) => [...stack, [...values]]);
+    setUndoStack((stack) => stack.slice(0, -1));
+    setDrafts((current) => ({ ...current, [field]: previous }));
+    setEdited(true);
+  };
+  const redo = () => {
+    const next = redoStack[redoStack.length - 1];
+    if (!next) return;
+    setUndoStack((stack) => [...stack, [...values]]);
+    setRedoStack((stack) => stack.slice(0, -1));
+    setDrafts((current) => ({ ...current, [field]: next }));
+    setEdited(true);
+  };
+  const importDraft = async (file?: File) => {
+    if (!file) return;
+    setFileError("");
+    try {
+      const payload: unknown = JSON.parse(await file.text());
+      if (!payload || typeof payload !== "object") throw new Error("File is not a JSON object.");
+      const draft = payload as Record<string, unknown>;
+      if (draft.format !== "juken-ecu-studio-local-draft" || draft.sourceMapId !== data.core || draft.sourceMapCrc !== data.map_crc || draft.mapField !== field || draft.rows !== data.rows || draft.columns !== data.columns || draft.sourceCrcVerified !== data.crc_valid) {
+        throw new Error("This draft does not match the selected ECU map, field, dimensions, or CRC status.");
+      }
+      if (!Array.isArray(draft.rawValues) || draft.rawValues.length !== data.rows * data.columns || !draft.rawValues.every((value) => typeof value === "number" && Number.isInteger(value) && value >= bounds[0] && value <= bounds[1])) {
+        throw new Error("Draft values are invalid or outside this field's supported range.");
+      }
+      if (!data.crc_valid) throw new Error("Draft editing requires a verified source CRC.");
+      setUndoStack((stack) => [...stack, [...values]]);
+      setRedoStack([]);
+      setDrafts((current) => ({ ...current, [field]: draft.rawValues as number[] }));
+      setEdited(true);
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : String(error));
+    } finally {
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  };
   const exportDraft = () => {
     const payload = {
       format: "juken-ecu-studio-local-draft",
       sourceMapId: data.core,
+      sourceMapCrc: data.map_crc,
       sourceCrcVerified: data.crc_valid,
       mapField: field,
       rows: data.rows,
@@ -87,6 +134,16 @@ export function EcuReadView({ data, initialField }: Props) {
         <span className={ui("draft-state", edited ? "draft-changed" : "draft-clean")}>
           {edited ? "LOCAL DRAFT HAS CHANGES" : "READ-ONLY ECU SNAPSHOT"}
         </span>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="application/json,.json"
+          hidden
+          onChange={(event) => void importDraft(event.target.files?.[0])}
+        />
+        <button className={ui("btn btn-subtle")} disabled={!data.crc_valid || undoStack.length === 0} onClick={undo}>Undo</button>
+        <button className={ui("btn btn-subtle")} disabled={!data.crc_valid || redoStack.length === 0} onClick={redo}>Redo</button>
+        <button className={ui("btn btn-subtle")} disabled={!data.crc_valid} onClick={() => fileInput.current?.click()}>Import JSON</button>
         <button
           className={ui("btn btn-subtle")}
           onClick={() => {
@@ -97,6 +154,8 @@ export function EcuReadView({ data, initialField }: Props) {
               injection_timing: [...data.injection_timing],
               fuel_correction_tb: [...data.fuel_correction_tb],
             });
+            setUndoStack([]);
+            setRedoStack([]);
             setEdited(false);
           }}
         >
@@ -106,6 +165,7 @@ export function EcuReadView({ data, initialField }: Props) {
           Export JSON
         </button>
       </div>
+      {fileError && <div className={ui("connect-error")}>{fileError}</div>}
       <div className={ui("read-field-tabs")} role="tablist" aria-label="ECU map data">
         {(Object.keys(mapLabels) as MapField[]).map((key) => (
           <button
@@ -113,7 +173,12 @@ export function EcuReadView({ data, initialField }: Props) {
             aria-selected={field === key}
             className={ui("read-tab", field === key && "read-tab-active")}
             key={key}
-            onClick={() => setField(key)}
+            onClick={() => {
+              setField(key);
+              setUndoStack([]);
+              setRedoStack([]);
+              setFileError("");
+            }}
           >
             {mapLabels[key]}
           </button>

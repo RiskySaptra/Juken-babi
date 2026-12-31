@@ -25,6 +25,10 @@ From a map workspace, choose the map ID and use **Read ECU map + calibration**. 
 
 This read path is based on the provided legacy source but still needs a real Bluetooth/ECU comparison before it can be treated as verified for a particular firmware. The default map ID is 1, matching the legacy older-firmware call site; choose the ID used in the legacy app for your ECU.
 
+## Data logger CSV playback
+
+The Data logger workspace imports local CSV files with `RPM` (or `Engine Speed`) and `Throttle` (or `TPS`) columns. An optional `Time`, `Elapsed Time`, or `Timestamp` column sets playback timing; without it, samples use one-second spacing. Imported sessions and their samples are stored in this browser profile for local playback. Proprietary JLG parsing and ECU logger downloads are not implemented.
+
 ## Source layout
 
 - `src/App.tsx`: app state, navigation, and Tauri command calls.

@@ -1,15 +1,11 @@
 import { ui } from "../lib/ui";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Activity,
   ArrowRight,
   BatteryCharging,
   CheckCircle2,
   CircleHelp,
-  FileText,
-  Pause,
-  Play,
-  RotateCcw,
   Droplets,
   Fuel,
   Gauge,
@@ -23,6 +19,7 @@ import { MetricCard } from "./MetricCard";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
 import { Card } from "./ui/card";
+import { LoggerWorkspace } from "./LoggerWorkspace";
 
 type Props = {
   section: "Overview" | "Calibration" | "Data logger" | "Settings";
@@ -36,14 +33,6 @@ type Props = {
   onNavigate: (item: NavItem) => void;
 };
 
-const sampleSessions = [
-  { id: "ride", name: "Ride_sample_01.jlg", duration: 154, size: "2.4 MB", date: "Sample · Demo" },
-  { id: "bench", name: "Bench_idle_demo.jlg", duration: 48, size: "0.8 MB", date: "Sample · Demo" },
-];
-
-const formatTime = (seconds: number) =>
-  `${Math.floor(seconds / 60).toString().padStart(2, "0")}:${Math.floor(seconds % 60).toString().padStart(2, "0")}`;
-
 export function WorkspaceSection({
   section,
   connected,
@@ -55,29 +44,12 @@ export function WorkspaceSection({
   onLog,
   onNavigate,
 }: Props) {
-  const [playing, setPlaying] = useState(false);
-  const [activeSessionId, setActiveSessionId] = useState(sampleSessions[0].id);
-  const [playbackPosition, setPlaybackPosition] = useState(0);
-  const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [toggles, setToggles] = useState<Record<string, boolean>>({
     "Rev limiter": true,
     "Cooling fan": true,
     "Traction control": false,
     "Auto protect": true,
   });
-  const activeSession = sampleSessions.find((session) => session.id === activeSessionId) ?? sampleSessions[0];
-
-  useEffect(() => {
-    if (!playing || section !== "Data logger") return;
-    const timer = window.setInterval(() => {
-      setPlaybackPosition((position) => {
-        const next = Math.min(100, position + playbackSpeed);
-        if (next === 100) setPlaying(false);
-        return next;
-      });
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [playing, playbackSpeed, section]);
 
   if (section === "Overview")
     return (
@@ -252,109 +224,7 @@ export function WorkspaceSection({
       </section>
     );
 
-  if (section === "Data logger") {
-    const elapsed = activeSession.duration * (playbackPosition / 100);
-    const sampleTotalDuration = sampleSessions.reduce((total, session) => total + session.duration, 0);
-    const nextSpeed = playbackSpeed === 0.5 ? 1 : playbackSpeed === 1 ? 2 : 0.5;
-
-    return (
-      <div className={ui("logger-layout")}>
-        <Card className={ui("panel logger-panel")}>
-          <div className={ui("panel-heading")}>
-            <div>
-              <div className={ui("eyebrow")}>SESSION LIBRARY</div>
-              <h2 className={ui("panel-title")}>Recorded sessions</h2>
-            </div>
-            <Badge variant="secondary">2 demo files</Badge>
-          </div>
-          <p className={ui("feature-description")}>
-            Choose a sample session to inspect the playback layout. ECU downloads and JLG file parsing are not available yet.
-          </p>
-          <div className={ui("logger-library-summary")}>
-            <div><span>Sessions</span><b>{sampleSessions.length}</b></div>
-            <div><span>Total sample time</span><b>{formatTime(sampleTotalDuration)}</b></div>
-            <div><span>Source</span><b>Local demo</b></div>
-          </div>
-          <div className={ui("logger-list-heading")}>
-            <span>Available in this preview</span>
-            <span>FILE · LENGTH · SIZE</span>
-          </div>
-          {sampleSessions.map((session) => (
-            <LoggerRow
-              key={session.id}
-              name={session.name}
-              detail={`${session.date} · ${formatTime(session.duration)} · ${session.size}`}
-              active={session.id === activeSessionId}
-              onClick={() => {
-                setActiveSessionId(session.id);
-                setPlaybackPosition(0);
-                setPlaying(false);
-                onLog(`Selected demo logger session ${session.name}.`);
-              }}
-            />
-          ))}
-          <div className={ui("local-warning")}>
-            These are preview entries only. No logger files have been read from the ECU.
-          </div>
-        </Card>
-
-        <Card className={ui("panel playback-panel")}>
-          <div className={ui("panel-heading")}>
-            <div>
-              <div className={ui("eyebrow")}>PLAYBACK PREVIEW</div>
-              <h2 className={ui("playback-title")}>{activeSession.name.replace(".jlg", "")}</h2>
-            </div>
-            <Badge variant="secondary">SAMPLE</Badge>
-          </div>
-          <div className={ui("playback-meta")}>
-            <span><FileText aria-hidden="true" /> {activeSession.size}</span>
-            <span>{formatTime(activeSession.duration)} duration</span>
-          </div>
-          <div className={ui("chart-placeholder")}>
-            <svg viewBox="0 0 520 130" preserveAspectRatio="none" aria-label="Sample RPM and throttle traces" role="img">
-              <path className={ui("chart-gridline")} d="M0 25H520M0 65H520M0 105H520" />
-              <path className={ui("chart-line-green")} d="M0 95 C30 80 38 88 66 60 S105 82 131 54 164 35 192 57 218 87 245 45 283 61 306 38 350 55 371 31 405 69 431 49 467 63 492 25 520 41" />
-              <path className={ui("chart-line-blue")} d="M0 105 C28 101 36 96 68 99 S104 90 130 92 172 83 198 87 235 72 260 77 304 67 327 73 363 54 390 63 420 49 448 57 491 43 520 50" />
-              <path className={ui("chart-playhead")} d={`M${playbackPosition * 5.2} 8V122`} />
-            </svg>
-          </div>
-          <div className={ui("chart-legend")}>
-            <span><i className={ui("legend-dot")} /> Engine speed (RPM)</span>
-            <span><i className={ui("legend-dot", "legend-dot-red")} /> Throttle (%)</span>
-          </div>
-          <div className={ui("playback-time-row")}>
-            <span>{formatTime(elapsed)}</span>
-            <span>{formatTime(activeSession.duration)}</span>
-          </div>
-          <input
-            className={ui("range-input")}
-            aria-label="Playback position"
-            type="range"
-            min="0"
-            max="100"
-            step="1"
-            value={playbackPosition}
-            onChange={(event) => setPlaybackPosition(Number(event.target.value))}
-          />
-          <div className={ui("playback-controls")}>
-            <Button variant="secondary" size="sm" onClick={() => setPlaybackPosition(0)}>
-              <RotateCcw aria-hidden="true" /> Restart
-            </Button>
-            <Button size="sm" onClick={() => {
-              if (playbackPosition >= 100) setPlaybackPosition(0);
-              setPlaying((current) => !current);
-            }}>
-              {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-              {playing ? "Pause" : "Play"}
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => setPlaybackSpeed(nextSpeed)}>
-              {playbackSpeed}× speed
-            </Button>
-          </div>
-        </Card>
-      </div>
-    );
-  }
+  if (section === "Data logger") return <LoggerWorkspace onLog={onLog} />;
   return (
     <div className={ui("settings-layout")}>
       <Card className={ui("panel settings-panel")}>
@@ -459,30 +329,6 @@ function Shortcut({
         <small className={ui("shortcut-detail")}>{detail}</small>
       </div>
       <ArrowRight className={ui("shortcut-arrow")} aria-hidden="true" />
-    </button>
-  );
-}
-
-function LoggerRow({
-  name,
-  detail,
-  active,
-  onClick,
-}: {
-  name: string;
-  detail: string;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button className={ui("logger-row", active && "logger-row-active")} onClick={onClick} aria-pressed={active}>
-      <FileText className={ui("file-icon")} aria-hidden="true" />
-      <div className={ui("logger-info")}>
-        <b className={ui("logger-name")}>{name}</b>
-        <small className={ui("logger-detail")}>{detail}</small>
-      </div>
-      <span className={ui("sample-tag")}>SAMPLE</span>
-      <ArrowRight className={ui("logger-open-icon")} aria-hidden="true" />
     </button>
   );
 }

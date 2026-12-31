@@ -221,7 +221,7 @@ function App() {
     "Injector map": "Inspect injection timing values from the same ECU read.",
     Calibration: "Inspect start fuel and warm-up calibration arrays.",
     "Fuel calculator": "Estimate injector duty cycle and instantaneous fuel rate.",
-    "Data logger": "Logger download and playback workspace.",
+    "Data logger": "Import and review local engine speed and throttle logs.",
     Settings: "Connection profile and ECU control workspace.",
   };
 
